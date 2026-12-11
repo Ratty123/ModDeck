@@ -1,0 +1,9 @@
+{
+  "user_id": 10042,
+  "key": "scrubbed-placeholder",
+  "name": "ExampleAuthor",
+  "is_premium": true,
+  "is_supporter": true,
+  "email": "private-must-not-be-stored@example.com",
+  "profile_url": "https://www.nexusmods.com/users/10042"
+}

@@ -1,0 +1,19 @@
+{
+  "data": {
+    "id": "99000000000001",
+    "game_scoped_id": "412",
+    "game_id": "1704",
+    "name": "Hidden Test Mod",
+    "description": "[b]Hello[/b] world",
+    "version": "1.2.0",
+    "author": "ExampleAuthor",
+    "adult_content": false,
+    "status": "hidden",
+    "stats": {
+      "downloads": 12,
+      "unique_downloads": 10,
+      "views": 0,
+      "endorsements": 1
+    }
+  }
+}

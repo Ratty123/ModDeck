@@ -1,0 +1,28 @@
+{
+  "data": {
+    "user": {
+      "uniqueModDownloads": "15432",
+      "kudos": 88,
+      "posts": 210,
+      "dpOptedIn": true,
+      "modAnalyticsByMonth": {
+        "totalDownloads": "24000",
+        "totalUniqueDownloads": "15432",
+        "nodes": [
+          {
+            "year": 2026,
+            "month": 11,
+            "totalDownloads": "12000",
+            "uniqueDownloads": "7800"
+          },
+          {
+            "year": 2026,
+            "month": 12,
+            "totalDownloads": "12000",
+            "uniqueDownloads": "7632"
+          }
+        ]
+      }
+    }
+  }
+}

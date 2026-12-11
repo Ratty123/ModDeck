@@ -1,0 +1,38 @@
+{
+  "data": {
+    "bugs": [
+      {
+        "id": "5501",
+        "mod": {
+          "id": "38521561681592",
+          "game_scoped_id": "3768",
+          "name": "Test Combat Overhaul",
+          "game": {
+            "id": "6500",
+            "name": "Crimson Desert",
+            "domain_name": "crimsondesert"
+          },
+          "status": "published"
+        },
+        "title": "Crash on equip",
+        "description": "Happens after loading save [b]twice[/b].",
+        "status": "new",
+        "priority": "high",
+        "is_private": false,
+        "is_locked": false,
+        "reporter": { "id": "777", "name": "PlayerOne" },
+        "downloaded_version": { "file_name": "Main Archive", "version": "1.1.0" },
+        "fixed_version": null,
+        "reply_count": 1,
+        "created_at": "2026-12-09T10:00:00Z",
+        "last_activity_at": "2026-12-10T11:00:00Z",
+        "url": "https://www.nexusmods.com/crimsondesert/mods/3768?tab=bugs&bh=5501"
+      }
+    ]
+  },
+  "meta": {
+    "page": 1,
+    "page_size": 20,
+    "total_count": 1
+  }
+}

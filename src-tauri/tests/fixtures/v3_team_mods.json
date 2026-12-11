@@ -1,0 +1,80 @@
+{
+  "data": {
+    "has_undeclared_ai_mods": false,
+    "mods": [
+      {
+        "mod": {
+          "id": "38521561681592",
+          "game_scoped_id": "3768",
+          "name": "Test Combat Overhaul",
+          "game": {
+            "id": "6500",
+            "name": "Crimson Desert",
+            "domain_name": "crimsondesert"
+          },
+          "thumbnail_url": "https://staticdelivery.nexusmods.com/mods/6500/images/thumbnails/3768/thumb.jpg",
+          "status": "published",
+          "adult_content": false,
+          "unexpected_future_field": "ignored"
+        },
+        "affiliation": "owner",
+        "bug_tracker": "open",
+        "open_bug_count": 3,
+        "category": { "id": "1", "name": "Gameplay" },
+        "stats": {
+          "downloads": 12450,
+          "unique_downloads": 8910,
+          "views": 0,
+          "endorsements": 640
+        },
+        "comment_count": 42,
+        "file_count": 2,
+        "quarantined_file_count": 0,
+        "media_count": 4,
+        "pending_media_count": 0,
+        "article_count": 1,
+        "discussion_count": 2,
+        "updated_at": "2026-12-10T18:30:00Z"
+      },
+      {
+        "mod": {
+          "id": "99000000000001",
+          "game_scoped_id": "412",
+          "name": "Hidden Test Mod",
+          "game": {
+            "id": "1704",
+            "name": "Skyrim Special Edition",
+            "domain_name": "skyrimspecialedition"
+          },
+          "thumbnail_url": null,
+          "status": "hidden",
+          "adult_content": null
+        },
+        "affiliation": "owner",
+        "bug_tracker": "disabled",
+        "open_bug_count": 0,
+        "category": null,
+        "stats": {
+          "downloads": 12,
+          "unique_downloads": 10,
+          "views": 0,
+          "endorsements": 1
+        },
+        "comment_count": 0,
+        "file_count": 1,
+        "quarantined_file_count": 0,
+        "media_count": 0,
+        "pending_media_count": 0,
+        "article_count": 0,
+        "discussion_count": 0,
+        "updated_at": "2026-12-11T09:00:00Z"
+      }
+    ],
+    "games": []
+  },
+  "meta": {
+    "page": 1,
+    "page_size": 50,
+    "total_count": 2
+  }
+}
