@@ -11,11 +11,19 @@
 
 ## Get started
 
-1. [Download the latest Windows x64 release](https://github.com/Ratty123/ModDeck/releases/latest) and run the file ending in `x64-setup.exe`. The installer can download WebView2 if needed. Windows may show an unknown publisher because the installer has no Authenticode certificate.
+1. Download the package for your system from the [latest release](https://github.com/Ratty123/ModDeck/releases/latest). See the platform notes below.
 2. Open ModDeck and enter your personal key from [Nexus Mods API keys](https://next.nexusmods.com/settings/api-keys). Keep this key private.
 3. Choose a mod in **Dashboard**. Use **Row buttons** to pick shortcuts and **Settings & Audit** to adjust font size or check for a new release.
 
-The release includes a SHA-256 checksum and a Tauri updater signature. To compare the installer with `SHA256SUMS.txt`, run `Get-FileHash .\ModDeck_*_x64-setup.exe -Algorithm SHA256` in PowerShell from the download folder. Install new versions manually. Linux and macOS have compile checks and can be built from source.
+| Platform | Package | Notes |
+| --- | --- | --- |
+| Windows x64 | `*_x64-setup.exe` | Run the installer to set up ModDeck and WebView2 if needed. Windows may show an unknown publisher because the installer has no Authenticode certificate. |
+| Linux x64 | `.deb` or `.AppImage` | Experimental. Choose the Debian package or the standalone AppImage. |
+| macOS, Intel and Apple Silicon | Universal `.dmg` | Experimental. The app has an ad hoc signature and has not been notarized by Apple. |
+
+The Linux and macOS builds have not had manual desktop testing. The maintainer adds experimental packages and their SHA-256 checksums to the release after review. Install updates manually. The Tauri update manifest covers Windows x64 only.
+
+On Windows, compare the installer hash with `SHA256SUMS.txt` by running `Get-FileHash .\ModDeck_*_x64-setup.exe -Algorithm SHA256` in PowerShell from the download folder.
 
 [Author guide](docs/WORKFLOWS.md) · [Changelog](CHANGELOG.md) · [Report a bug or suggest a feature](https://github.com/Ratty123/ModDeck/issues/new/choose) · [Contributing](CONTRIBUTING.md)
 

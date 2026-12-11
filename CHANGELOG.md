@@ -2,7 +2,9 @@
 
 ## v0.2.0 (2026-12-12)
 
-First public release of ModDeck for Windows x64. Sign in with a personal Nexus Mods API key to manage your mods across games.
+First public release of ModDeck. Sign in with a personal Nexus Mods API key to manage your mods across games.
+
+Windows x64 is the primary platform. Experimental packages for this version target Linux x64 (`.deb` and AppImage) and macOS (universal `.dmg` for Intel and Apple Silicon). Neither experimental build has had manual desktop testing. The macOS app has an ad hoc signature and has not been notarized by Apple.
 
 ### Highlights
 
