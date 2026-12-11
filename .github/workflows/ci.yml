@@ -10,37 +10,47 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  hygiene:
+    name: Hygiene & Secret Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check for em-dashes
+        run: |
+          python3 - <<'PY'
+          import pathlib, subprocess, sys
+          files = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+          bad = []
+          for f in files:
+              if f.endswith((".png", ".ico", ".icns")):
+                  continue
+              p = pathlib.Path(f)
+              if p.is_file() and "\u2014" in p.read_text(encoding="utf-8", errors="ignore"):
+                  bad.append(f)
+          if bad:
+              print("Found U+2014 em-dash in:", ", ".join(bad), file=sys.stderr)
+              sys.exit(1)
+          print(f"Checked {len(files)} tracked files: zero em-dashes.")
+          PY
+
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   windows:
     name: Build, Lint, and Test (Windows)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Check for em-dashes and secrets
-        shell: pwsh
-        run: |
-          $files = git ls-files
-          $emDash = [char]0x2014
-          $bad = @()
-          foreach ($f in $files) {
-            if ($f -match '\.(png|ico|icns)$') { continue }
-            $content = Get-Content -Raw -Encoding UTF8 $f -ErrorAction SilentlyContinue
-            if ($content -and $content.Contains($emDash)) { $bad += $f }
-          }
-          if ($bad.Count -gt 0) {
-            Write-Error "Found U+2014 em-dash in: $($bad -join ', ')"
-            exit 1
-          }
-
-      - uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 10
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -81,13 +91,13 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 10
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
