@@ -2,9 +2,9 @@
 
 ModDeck is a local-first desktop client for Nexus Mods authors.
 
-- **Network traffic**: By default, ModDeck sends requests only to `api.nexusmods.com`, `nexusmods.com` (thumbnail assets), and S3 presigned upload URLs returned by Nexus when publishing a mod archive. If you explicitly configure an optional AI HTTP endpoint or run a local AI CLI inside the AI & MCP tab, prompts and tool responses go only to the provider or local binary you configured.
+- **Network traffic** includes Nexus API requests and thumbnail images. Previews and reports can load images from third-party HTTPS hosts. Publishing uploads files to the destinations returned by Nexus. Selecting **Check Updates** contacts GitHub for the latest release metadata. The Windows installer may download WebView2 from Microsoft if it is missing.
 - **No telemetry or third-party tracking**: ModDeck includes zero analytics SDKs, crash-upload services, ad networks, or external font/CDN requests.
-- **Credential storage**: Personal Nexus API keys, optional AI provider API keys, and the generated local MCP bearer token are stored in the operating system's credential store (`keyring` crate) and wrapped in `secrecy::SecretString` in memory. Credentials are never written to SQLite, settings files, or logs.
+- **Credential storage** uses the operating system's credential manager for personal Nexus API keys, optional AI provider API keys and the local MCP bearer token. The app passes keys entered through the UI to Rust for storage. Do not paste credentials into drafts, project notes, bug reports or chats.
 - **Account email**: The `email` field returned by `GET /v1/users/validate.json` is ignored during JSON deserialization and never stored or rendered.
 - **Localhost MCP boundary**: When enabled, the optional HTTP MCP server binds strictly to `127.0.0.1` and requires bearer authentication.
 - **Local storage**: Cached mod metadata, daily stat snapshots, local drafts, publish history, reusable blocks, reply templates, upload history, pending AI approval actions, and the local write audit log are stored in `moddeck.sqlite3` inside your OS app data directory. Dashboard columns, row buttons and the mod click action are stored in webview `localStorage` and copied into the database for backups.

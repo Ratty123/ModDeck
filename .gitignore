@@ -7,6 +7,12 @@ src-tauri/target/
 .env
 .env.*
 !.env.example
+*.key
+*.key.pub
+*.dpapi
+*.pfx
+*.p12
+*.pem
 
 # Local SQLite databases and scratch files
 *.db

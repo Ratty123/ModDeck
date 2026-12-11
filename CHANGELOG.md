@@ -1,0 +1,23 @@
+# Changelog
+
+## v0.2.0 (2026-12-12)
+
+First public release of ModDeck for Windows x64. Sign in with a personal Nexus Mods API key to manage your mods across games.
+
+### Highlights
+
+- Customize dashboard columns, shortcuts and text size. Open a mod’s bug reports, daily stats, description or release draft directly from the dashboard.
+- Track activity across mods, set quiet hours and schedule digests. Save bug searches, triage multiple reports and keep private notes and reply drafts for each report.
+- Link project folders, track tasks and turn a README into a local BBCode draft. Preview changes and compare your draft with the published page before updating Nexus.
+- Prepare multiple archives, a changelog, page edits and bug fixes in one release. Review the changes together and pick up unfinished steps from the saved plan.
+- Compare daily snapshots with release dates, explore monthly downloads by mod and export snapshot history to CSV.
+- Optionally connect an AI assistant or MCP client. Proposed changes to Nexus require your approval.
+
+### Before you start
+
+- Keep ModDeck open or minimized to the tray for polling and reminders. Comment alerts use changes in post counts. Read and reply to comments in your browser.
+- Importing commits requires Git. Archive inspection depends on a compatible local tool such as 7-Zip, bsdtar or tar.
+- An interrupted upload restarts from the beginning of that file. Discarding the draft leaves completed Nexus changes in place.
+- Workspace backups are plain JSON and can include private notes and local paths. Store them somewhere private.
+
+See the [author workflow guide](docs/WORKFLOWS.md) and [privacy notes](docs/PRIVACY.md) for details.

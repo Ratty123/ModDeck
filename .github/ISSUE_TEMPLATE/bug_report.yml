@@ -1,0 +1,45 @@
+name: Bug report
+description: Report a problem with the ModDeck desktop app.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a bug in an individual mod, contact its author on Nexus Mods.
+
+        **This report is public.** Remove API keys, tokens, private reports, names and local paths from text and screenshots. Never attach a database or backup.
+  - type: input
+    id: version
+    attributes:
+      label: ModDeck version or commit
+      description: Look next to Check Updates in Settings & Audit, or give the commit for a local build.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system and version
+      description: For layout problems, include screen resolution, display scaling and ModDeck font size.
+      placeholder: Windows 11, 3440 x 1440, 150% scaling, 14 px
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Start with the ModDeck screen you opened. Use example data where possible.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened?
+      description: Include any relevant error message after removing private details.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true

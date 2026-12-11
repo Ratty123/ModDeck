@@ -4,9 +4,20 @@
 
 # ModDeck
 
-**ModDeck** is a standalone desktop command center for [Nexus Mods](https://www.nexusmods.com/) authors, built with **Tauri 2**, **Rust**, and **Svelte 5** for Windows (primary target), macOS, and Linux.
+[![CI](https://github.com/Ratty123/ModDeck/actions/workflows/ci.yml/badge.svg)](https://github.com/Ratty123/ModDeck/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/Ratty123/ModDeck)](https://github.com/Ratty123/ModDeck/releases/latest)
 
-It brings mod portfolio management, analytics, bug triage, BBCode/Markdown authoring, archive publishing, comment alerts, and approval-gated AI/MCP automation into a single local-first desktop app backed by the official Nexus Mods v1/v3 REST and v2 GraphQL APIs.
+**ModDeck** is a desktop workspace for [Nexus Mods](https://www.nexusmods.com/) authors. Track your mods across games, triage reports, draft page edits and prepare releases. Review proposed changes before they go live. ModDeck is an independent project built with Tauri 2, Rust, Svelte 5 and TypeScript.
+
+## Get started
+
+1. [Download the latest Windows x64 release](https://github.com/Ratty123/ModDeck/releases/latest) and run the file ending in `x64-setup.exe`. The installer can download WebView2 if needed. Windows may show an unknown publisher because the installer has no Authenticode certificate.
+2. Open ModDeck and enter your personal key from [Nexus Mods API keys](https://next.nexusmods.com/settings/api-keys). Keep this key private.
+3. Choose a mod in **Dashboard**. Use **Row buttons** to pick shortcuts and **Settings & Audit** to adjust font size or check for a new release.
+
+The release includes a SHA-256 checksum and a Tauri updater signature. To compare the installer with `SHA256SUMS.txt`, run `Get-FileHash .\ModDeck_*_x64-setup.exe -Algorithm SHA256` in PowerShell from the download folder. Install new versions manually. Linux and macOS have compile checks and can be built from source.
+
+[Author guide](docs/WORKFLOWS.md) · [Changelog](CHANGELOG.md) · [Report a bug or suggest a feature](https://github.com/Ratty123/ModDeck/issues/new/choose) · [Contributing](CONTRIBUTING.md)
 
 ---
 
@@ -24,18 +35,16 @@ It brings mod portfolio management, analytics, bug triage, BBCode/Markdown autho
 - **Performance reports** compare growth, endorsements and new reports across releases and custom date ranges.
 - **Backup & restore** exports local authoring data and preferences to a portable JSON file. Restoring makes a local safety copy first.
 - **Comment Alerts & Default Browser Links**: Polls politely on a configurable schedule with desktop notifications when comment counts increase, and opens mod Posts, mod pages, and external links directly in the system default browser (no HTML scraping).
-- **AI Assistant & MCP Server**: Connects either local AI CLIs (`claude`, `codex`, `agy`, `gemini`) or OpenAI-compatible HTTP endpoints (Ollama, LM Studio, OpenAI, OpenRouter, Gemini), and exposes an MCP server over stdio (`moddeck.exe --mcp`) and localhost HTTP (`127.0.0.1`) with bearer auth. Any AI/MCP write proposal queues into an approval dialog and requires explicit human confirmation.
-- **Themes, Density & System Tray**: 7 curated themes (`ModDeck`, `ModDeck Light`, `Graphite`, `Obsidian`, `Nordic Slate`, `Daylight`, `Warm Paper`) plus `System`, Compact/Standard density modes, minimize-to-tray background polling, local SQLite write audit log, and signed Tauri updater support.
+- **AI Assistant & MCP Server**: Connects either local AI CLIs (`claude`, `codex`, `agy`, `gemini`) or OpenAI-compatible HTTP endpoints (Ollama, LM Studio, OpenAI, OpenRouter, Gemini), and exposes an MCP server over stdio (`moddeck.exe --mcp`) and localhost HTTP (`127.0.0.1`) with bearer auth. AI proposals that change Nexus require your approval. Local drafts and templates can be saved directly.
+- **Themes, Density & System Tray**: 7 curated themes (`ModDeck`, `ModDeck Light`, `Graphite`, `Obsidian`, `Nordic Slate`, `Daylight`, `Warm Paper`) plus `System`, Compact/Standard density modes, minimize-to-tray background polling, local SQLite write audit log, and manual update checks.
 
 ---
 
-See the [author workflow guide](docs/WORKFLOWS.md) for examples, optional dependencies, notification timing and recovery behavior.
+## Security & privacy
 
-## Security & Privacy
-
-- **Strict Credential Isolation**: API keys never leave Rust (`src-tauri/src/auth/`) and are wrapped in `secrecy::SecretString` in memory. They are never written to SQLite, settings files, or logs, and are never readable from JavaScript.
-- **Approved Hosts Only**: By default, ModDeck contacts only `api.nexusmods.com`, `nexusmods.com` (image assets), and S3 presigned upload URLs issued by Nexus. Optional AI endpoints are contacted only when configured by the user. An explicit editor link check also contacts the reviewed public HTTPS destinations. Zero telemetry, zero external fonts, and zero third-party trackers.
-- **Human-Approved Writes**: Every remote write (`PATCH`, `POST`, `PUT`) requires explicit confirmation and records a metadata entry (never credentials) in the local `write_audit_log` table.
+- The sign-in form sends the key to Rust for validation and storage in the OS credential manager. ModDeck stores local drafts, project data and history in SQLite.
+- The app uses the Nexus Mods APIs, image hosts and upload destinations supplied by Nexus. Preview images, optional AI tools, link checks and GitHub update checks can contact other services.
+- Review Nexus changes before submitting them. Keep workspace backups private. Use [private reporting](SECURITY.md) for sensitive issues.
 
 See [docs/PRIVACY.md](docs/PRIVACY.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for details.
 
@@ -88,7 +97,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 # 3. Launch in development mode
 pnpm tauri dev
 
-# 4. Build release installer / binary
+# 4. Build a local installer / binary
 pnpm tauri build
 ```
 
@@ -113,14 +122,9 @@ Or enable the localhost HTTP JSON-RPC MCP server inside the **AI & MCP** tab (bo
 
 ---
 
-## Distribution Checklist
+## Releases
 
-Before publishing public signed releases from a fork or release workflow:
-
-1. Generate Tauri updater signing keys (`pnpm tauri signer generate`) and configure `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` in GitHub Secrets plus `plugins.updater.pubkey` in [src-tauri/tauri.conf.json](src-tauri/tauri.conf.json).
-2. Verify compliance with Nexus Mods' API Acceptable Use Policy and consider registering for Nexus SSO (`BearerJwt` behind `src-tauri/src/auth/`) before broad multi-author distribution.
-
----
+Read [Releasing ModDeck](docs/RELEASING.md) for versioning, signing, verification and the owner review process. Forks must use their own updater keys and release URLs before distributing their builds. Check the [Nexus Mods API policies](https://www.nexusmods.com/api) before distributing a client.
 
 ## Contributing
 

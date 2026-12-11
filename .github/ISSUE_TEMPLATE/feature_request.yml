@@ -1,0 +1,27 @@
+name: Feature request
+description: Suggest a way to improve a ModDeck workflow.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This request is public.** Use fictional examples. Remove keys, tokens, private reports and identifying details from screenshots. Never attach a database or backup.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe where you get stuck or spend extra time in ModDeck.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: How would you like it to work?
+      description: Walk through an example and describe the result you would want.
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: How do you handle this today?
+      description: Mention any workaround and where it falls short.

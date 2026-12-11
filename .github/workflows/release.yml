@@ -2,45 +2,84 @@ name: Release
 
 on:
   push:
-    tags:
-      - "v*"
+    tags: ["v*"]
+
+permissions:
+  contents: read
 
 jobs:
   publish:
-    name: Build Signed Windows Installer
+    if: github.repository == 'Ratty123/ModDeck' && github.actor == github.repository_owner
+    name: Prepare Windows x64 release
+    environment: release
     permissions:
       contents: write
+      actions: read
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - name: Verify the tag, main branch and CI result
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          if ($LASTEXITCODE) { throw 'Release commits must be on main.' }
+          node scripts/check-version.mjs $env:GITHUB_REF_NAME
+          if ($LASTEXITCODE) { throw 'The tag and app version must match.' }
+          $query = "repos/$env:GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=$env:GITHUB_SHA"
+          $result = gh api $query --jq '.workflow_runs[0].conclusion'
+          if ($result -ne 'success') { throw 'Wait for CI on this commit to pass before releasing.' }
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
           version: 10
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: pnpm
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
 
-      - name: Install frontend dependencies
-        run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm tauri build --ci --no-bundle -- --locked
 
-      - name: Build Tauri bundles
-        uses: tauri-apps/tauri-action@v0
+      - name: Package the installer and sign the updater artifact
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          tagName: v__VERSION__
-          releaseName: "ModDeck v__VERSION__"
-          releaseBody: "See the release assets for the Windows installer."
-          releaseDraft: true
-          prerelease: false
+        run: pnpm tauri bundle --bundles nsis --ci --config src-tauri/tauri.release.conf.json
+
+      - name: Prepare updater metadata and a draft for owner review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $version = $tag.Substring(1)
+          $folder = 'src-tauri/target/release/bundle/nsis'
+          $installer = Get-Item -LiteralPath "$folder/ModDeck_${version}_x64-setup.exe"
+          $signature = Get-Item -LiteralPath "$($installer.FullName).sig"
+          $sig = (Get-Content -Raw -LiteralPath $signature.FullName).Trim()
+          if (!$sig -or $installer.Length -eq 0) { throw 'Missing release data' }
+          $base = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag"
+          @{
+            version = $version
+            notes = "See https://github.com/$env:GITHUB_REPOSITORY/releases/tag/$tag"
+            pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            platforms = @{
+              'windows-x86_64' = @{ signature = $sig; url = "$base/$($installer.Name)" }
+            }
+          } | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8NoBOM latest.json
+          $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($installer.Name)" | Set-Content -Encoding ascii SHA256SUMS.txt
+          gh release create $tag --verify-tag --draft --title "ModDeck $tag" --notes "Windows x64. See CHANGELOG.md for details." $installer.FullName $signature.FullName latest.json SHA256SUMS.txt

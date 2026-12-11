@@ -3,6 +3,7 @@
   import { flushRecords } from '../lib/stores/workspace.svelte';
   import { releases } from '../lib/stores/releases.svelte';
   import { onMount } from 'svelte';
+  import { version } from '../../package.json';
   import { api } from '../lib/api/commands';
   import { dashboardKeys } from '../lib/dashboard';
   import { appStore, THEMES } from '../lib/stores/app.svelte';
@@ -198,7 +199,7 @@
           <div class="btn-row">
             <button class="btn btn-danger" onclick={handleSignOut}>Sign Out &amp; Delete Key</button>
             <button class="btn" onclick={handleCheckUpdates} disabled={checkingUpdates}>
-              {checkingUpdates ? 'Checking...' : 'Check Updates (v0.1.0)'}
+              {checkingUpdates ? 'Checking...' : `Check Updates (v${version})`}
             </button>
           </div>
           {#if updateResult}
