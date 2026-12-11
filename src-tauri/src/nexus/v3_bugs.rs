@@ -27,6 +27,46 @@ pub struct BugListResult {
 }
 
 impl NexusClient {
+    /// Walk raw pages before applying local search or unread filters.
+    pub async fn bug_pages(
+        &self,
+        mut query: BugListQuery,
+        since: Option<&str>,
+    ) -> Result<Vec<ModBug>, AppError> {
+        let mut bugs = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        query.page_size = Some(100);
+        for page in 1.. {
+            query.page = Some(page);
+            let result = self.list_mod_bugs(&query).await?;
+            let count = result.bugs.len();
+            if count == 0 {
+                break;
+            }
+            let end = since
+                .is_some_and(|ts| result.bugs.iter().all(|b| b.last_activity_at.as_str() < ts));
+            let previous = bugs.len();
+            bugs.extend(
+                result
+                    .bugs
+                    .into_iter()
+                    .filter(|b| seen.insert(b.id.clone())),
+            );
+            if bugs.len() == previous {
+                return Err(AppError::Parse(
+                    "Nexus repeated an inbox page. Refresh to try again.".into(),
+                ));
+            }
+            if end
+                || result.meta.total_count > 0 && bugs.len() as u64 >= result.meta.total_count
+                || result.meta.total_count == 0 && count < 100
+            {
+                break;
+            }
+        }
+        Ok(bugs)
+    }
+
     pub async fn list_mod_bugs(&self, query: &BugListQuery) -> Result<BugListResult, AppError> {
         let url = self.v3_url("/mod-bugs");
         let resp = self

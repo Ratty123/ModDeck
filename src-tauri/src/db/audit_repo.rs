@@ -36,6 +36,8 @@ pub struct WriteAuditEntry {
 pub struct AppSettings {
     pub theme: String,
     pub density: String,
+    /// Base size in CSS pixels. None follows the selected density.
+    pub font_size: Option<u8>,
     pub polling_enabled: bool,
     pub polling_interval_minutes: u64,
     pub desktop_notifications: bool,
@@ -54,6 +56,7 @@ impl Default for AppSettings {
         Self {
             theme: "moddeck".to_string(),
             density: "compact".to_string(),
+            font_size: None,
             polling_enabled: true,
             polling_interval_minutes: 15,
             desktop_notifications: true,
@@ -84,6 +87,10 @@ pub fn normalize_density(raw: &str) -> String {
     } else {
         "compact".to_string()
     }
+}
+
+fn normalize_font_size(size: u8) -> u8 {
+    size.clamp(11, 20)
 }
 
 pub struct NewWriteAudit<'a> {
@@ -163,6 +170,10 @@ impl Database {
         if let Some(density) = map.get("density") {
             settings.density = normalize_density(density);
         }
+        settings.font_size = map
+            .get("font_size")
+            .and_then(|v| v.parse().ok())
+            .map(normalize_font_size);
         if let Some(v) = map.get("polling_enabled") {
             settings.polling_enabled = v == "true";
         }
@@ -217,6 +228,7 @@ impl Database {
         let normalized = AppSettings {
             theme: normalize_theme(&settings.theme),
             density: normalize_density(&settings.density),
+            font_size: settings.font_size.map(normalize_font_size),
             polling_enabled: settings.polling_enabled,
             polling_interval_minutes: settings.polling_interval_minutes.clamp(5, 1440),
             desktop_notifications: settings.desktop_notifications,
@@ -268,7 +280,13 @@ impl Database {
                 normalized.hide_nexus_hidden_mods.to_string(),
             ),
         ];
-        for (k, v) in pairs {
+        let font_size = normalized
+            .font_size
+            .map(|size| ("font_size", size.to_string()));
+        if font_size.is_none() {
+            tx.execute("DELETE FROM app_settings WHERE key = 'font_size'", [])?;
+        }
+        for (k, v) in pairs.into_iter().chain(font_size) {
             tx.execute(
                 "INSERT INTO app_settings (key, value) VALUES (?1, ?2)
                  ON CONFLICT(key) DO UPDATE SET value = excluded.value",

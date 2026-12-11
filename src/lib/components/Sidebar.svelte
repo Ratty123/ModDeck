@@ -14,6 +14,7 @@
       heading: 'Workspace',
       items: [
         { id: 'dashboard', label: 'Dashboard' },
+        { id: 'activity', label: 'Activity Center' },
         { id: 'stats', label: 'Stats & Analytics' },
         { id: 'bugs', label: 'Bug Inbox' },
       ],
@@ -21,8 +22,9 @@
     {
       heading: 'Authoring',
       items: [
+        { id: 'projects', label: 'Projects & Tasks' },
         { id: 'editor', label: 'Description Editor' },
-        { id: 'publish', label: 'Release Publisher' },
+        { id: 'publish', label: 'Release Manager' },
       ],
     },
     {
@@ -61,16 +63,19 @@
             <button
               class="nav-item"
               class:active={appStore.route === item.id}
+              aria-current={appStore.route === item.id ? 'page' : undefined}
               onclick={() => (appStore.route = item.id)}
             >
               <span class="nav-left">
                 <span class="nav-icon-wrap">
-                  <NavIcon name={item.id} size={13.5} />
+                  <NavIcon name={item.id} size={16} />
                 </span>
                 <span class="nav-label">{item.label}</span>
               </span>
               {#if item.id === 'dashboard' && appStore.totalNewComments > 0}
                 <span class="badge badge-info tnum">+{appStore.totalNewComments}</span>
+              {:else if item.id === 'activity' && appStore.unreadActivities.length}
+                <span class="badge badge-info tnum">{appStore.unreadActivities.length}</span>
               {:else if item.id === 'bugs' && appStore.totalOpenBugs > 0}
                 <span class="badge badge-warn tnum">{appStore.totalOpenBugs}</span>
               {:else if item.id === 'ai' && appStore.pendingApprovalCount > 0}
@@ -99,11 +104,7 @@
       </select>
     </div>
 
-    <button
-      class="btn btn-primary sync-btn"
-      onclick={() => appStore.syncNow()}
-      disabled={appStore.syncing}
-    >
+    <button class="btn btn-primary sync-btn" onclick={() => appStore.syncNow()} disabled={appStore.syncing}>
       <NavIcon name="sync" size={13} spin={appStore.syncing} />
       <span>{appStore.syncing ? 'Syncing...' : 'Sync Nexus'}</span>
     </button>
@@ -116,30 +117,31 @@
 
 <style>
   .sidebar {
-    width: 200px;
+    width: clamp(max(194px, 10rem + 60px), 16vw, max(224px, 10rem + 74px));
     flex-shrink: 0;
+    overflow-y: auto;
     background: var(--bg-elevated);
     border-right: 1px solid var(--border);
     display: flex;
     flex-direction: column;
-    padding: 9px 8px;
-    gap: 10px;
+    padding: 16px 12px;
+    gap: 18px;
   }
   .account-head {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 2px 4px 8px;
+    padding: 2px 6px 14px;
     border-bottom: 1px solid var(--border);
   }
   .avatar {
-    width: 22px;
-    height: 22px;
+    width: 32px;
+    height: 32px;
     border-radius: var(--r-sm);
     background: var(--bg-card);
     border: 1px solid var(--border-strong);
     color: var(--text);
-    font-size: 11px;
+    font-size: var(--font-size-h2);
     font-weight: 600;
     display: flex;
     align-items: center;
@@ -151,7 +153,7 @@
     flex: 1;
   }
   .account-name {
-    font-size: 12px;
+    font-size: var(--font-size);
     font-weight: 600;
     color: var(--text);
     line-height: 1.2;
@@ -168,9 +170,8 @@
   .nav-sections {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    flex: 1;
-    overflow-y: auto;
+    gap: 18px;
+    flex: 1 0 auto;
   }
   .nav-group {
     display: flex;
@@ -178,12 +179,12 @@
     gap: 2px;
   }
   .nav-heading {
-    padding: 0 7px 2px;
-    font-size: 9.5px;
+    padding: 0 8px 4px;
+    font-size: var(--font-size-xs);
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    color: var(--text-faint);
+    color: var(--text-muted);
   }
   .nav-list {
     display: flex;
@@ -195,7 +196,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    height: 26px;
+    min-height: calc(var(--ctrl-h) + 4px);
     padding: 0 7px;
     border-radius: var(--r-sm);
     border: 1px solid transparent;
@@ -203,28 +204,30 @@
     background: transparent;
     cursor: pointer;
     text-align: left;
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     font-weight: 500;
     color: var(--text-muted);
-    transition: background-color 110ms ease, color 110ms ease, border-color 110ms ease;
+    transition:
+      background-color 110ms ease,
+      color 110ms ease,
+      border-color 110ms ease;
   }
   .nav-left {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 9px;
     min-width: 0;
   }
   .nav-icon-wrap {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: var(--text-faint);
+    color: var(--text-muted);
     transition: color 110ms ease;
   }
   .nav-label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .nav-item:hover {
     background: var(--bg-hover);
@@ -244,7 +247,7 @@
     color: var(--accent);
   }
   .badge {
-    font-size: 9.5px;
+    font-size: var(--font-size-xs);
     padding: 1px 5px;
     border-radius: var(--r-sm);
     font-weight: 600;
@@ -264,6 +267,7 @@
     color: var(--accent);
   }
   .sidebar-footer {
+    flex-shrink: 0;
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -286,15 +290,30 @@
   }
   .theme-select {
     flex: 1;
-    height: 24px;
+    min-width: 0;
     font-size: var(--font-size-xs);
   }
   .sync-btn {
     width: 100%;
   }
   .sync-time {
-    font-size: 10px;
+    font-size: var(--font-size-xs);
     color: var(--text-muted);
     text-align: center;
+  }
+  @media (max-height: 750px) {
+    .sidebar {
+      padding: 9px;
+      gap: 10px;
+    }
+    .account-head {
+      padding-bottom: 8px;
+    }
+    .nav-sections {
+      gap: 8px;
+    }
+    .nav-item {
+      min-height: max(28px, 1rem + 10px);
+    }
   }
 </style>

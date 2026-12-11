@@ -4,6 +4,8 @@ pub mod bugs;
 pub mod dashboard;
 pub mod editor;
 pub mod posts;
+pub mod project;
 pub mod publish;
 pub mod settings;
 pub mod stats;
+pub mod workspace;

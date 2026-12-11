@@ -68,6 +68,15 @@
     onchange(next);
   }
 
+  const insertActions = {
+    Image: () => wrapSelection('[img]', '[/img]', 'https://'),
+    'Bullet list': () => insertSnippet('[list]\n[*]Item 1\n[*]Item 2\n[/list]'),
+    Quote: () => wrapSelection('[quote]', '[/quote]'),
+    Code: () => wrapSelection('[code]\n', '\n[/code]'),
+    Spoiler: () => wrapSelection('[spoiler]', '[/spoiler]'),
+    Divider: () => insertSnippet('\n[line]\n'),
+  };
+
   function handleKeydown(e: KeyboardEvent) {
     if (!(e.ctrlKey || e.metaKey)) return;
     const key = e.key.toLowerCase();
@@ -113,7 +122,7 @@
       mdSource = content;
       loadedMdPath = path;
       loadedMdName = path.split(/[/\\]/).pop() ?? path;
-      mdStatus = `Loaded ${loadedMdName}`;
+      mdStatus = 'Loaded';
       mode = 'markdown';
     } catch (e) {
       mdStatus = parseUiError(e).message;
@@ -188,14 +197,26 @@
 <div class="bb-editor" class:fill-height={fillHeight}>
   <div class="bb-toolbar">
     <div class="bb-buttons">
-      {#if mode !== 'markdown'}
-        <button type="button" title="Bold (Ctrl+B)" onclick={() => wrapSelection('[b]', '[/b]')}>B</button>
-        <button type="button" title="Italic (Ctrl+I)" onclick={() => wrapSelection('[i]', '[/i]')}>I</button>
-        <button type="button" title="Underline (Ctrl+U)" onclick={() => wrapSelection('[u]', '[/u]')}>U</button>
-        <button type="button" title="Strikethrough" onclick={() => wrapSelection('[s]', '[/s]')}>S</button>
-        <button type="button" title="Heading" onclick={() => wrapSelection('[size=4][b]', '[/b][/size]')}>H2</button>
+      {#if mode === 'edit' || mode === 'split'}
+        <div class="type-tools">
+          <button type="button" title="Bold (Ctrl+B)" onclick={() => wrapSelection('[b]', '[/b]')}
+            ><b>B</b></button
+          >
+          <button type="button" title="Italic (Ctrl+I)" onclick={() => wrapSelection('[i]', '[/i]')}
+            ><i>I</i></button
+          >
+          <button type="button" title="Underline (Ctrl+U)" onclick={() => wrapSelection('[u]', '[/u]')}
+            ><u>U</u></button
+          >
+          <button type="button" title="Strikethrough" onclick={() => wrapSelection('[s]', '[/s]')}
+            ><s>S</s></button
+          >
+          <button type="button" title="Heading" onclick={() => wrapSelection('[size=4][b]', '[/b][/size]')}
+            >H2</button
+          >
+        </div>
         <select
-          class="bb-select"
+          class="bb-select size"
           title="Font size"
           onchange={(e) => {
             const sz = (e.currentTarget as HTMLSelectElement).value;
@@ -226,22 +247,38 @@
           <option value="#f87171">Red</option>
           <option value="#fb923c">Orange</option>
         </select>
-        <button type="button" title="Link (Ctrl+K)" onclick={() => wrapSelection('[url=https://]', '[/url]', 'link')}>URL</button>
-        <button type="button" title="Image" onclick={() => wrapSelection('[img]', '[/img]', 'https://')}>Img</button>
-        <button type="button" title="Bullet list" onclick={() => insertSnippet('[list]\n[*]Item 1\n[*]Item 2\n[/list]')}>List</button>
-        <button type="button" title="Quote" onclick={() => wrapSelection('[quote]', '[/quote]')}>Quote</button>
-        <button type="button" title="Code block" onclick={() => wrapSelection('[code]\n', '\n[/code]')}>Code</button>
-        <button type="button" title="Spoiler" onclick={() => wrapSelection('[spoiler]', '[/spoiler]')}>Spoiler</button>
-        <button type="button" title="Divider line" onclick={() => insertSnippet('\n[line]\n')}>Rule</button>
-      {:else}
-        <button type="button" onclick={pickMarkdownFile}>Open .md File</button>
+        <button
+          type="button"
+          title="Link (Ctrl+K)"
+          onclick={() => wrapSelection('[url=https://]', '[/url]', 'link')}>Link</button
+        >
+        <select
+          class="bb-select insert"
+          title="Insert BBCode"
+          onchange={(e) => {
+            const action = e.currentTarget.value as keyof typeof insertActions;
+            if (action) insertActions[action]();
+            e.currentTarget.value = '';
+          }}
+        >
+          <option value="">Insert</option>
+          {#each Object.keys(insertActions) as action}
+            <option value={action}>{action}</option>
+          {/each}
+        </select>
+      {:else if mode === 'markdown'}
+        <button type="button" onclick={pickMarkdownFile}>Open .md</button>
         {#if loadedMdPath}
-          <button type="button" title="Re-read file from disk" onclick={reloadMarkdownFile}>
-            Reload ({loadedMdName})
+          <button type="button" title={`Reload ${loadedMdName} from disk`} onclick={reloadMarkdownFile}>
+            Reload
           </button>
         {/if}
-        <button type="button" onclick={() => (mdSource = bbcodeToMarkdown(value))}>
-          Import BBCode -&gt; MD
+        <button
+          type="button"
+          title="Replace the Markdown source with the editor's BBCode converted to Markdown"
+          onclick={() => (mdSource = bbcodeToMarkdown(value))}
+        >
+          Import BBCode
         </button>
         <button
           type="button"
@@ -252,7 +289,7 @@
             mode = 'split';
           }}
         >
-          Replace Editor
+          Replace editor
         </button>
         <button
           type="button"
@@ -264,9 +301,12 @@
         >
           Append
         </button>
-        <button type="button" disabled={!convertedBbcode} onclick={saveConvertedBbcode}>
-          Save BBCode
-        </button>
+        <button
+          type="button"
+          title="Save converted BBCode to a file"
+          disabled={!convertedBbcode}
+          onclick={saveConvertedBbcode}>Export</button
+        >
       {/if}
 
       {#if cleanupCount > 0}
@@ -276,7 +316,7 @@
           title="Strip legacy Nexus <br /> tags and encoded HTML entities"
           onclick={handleCleanMarkup}
         >
-          Clean Nexus HTML ({cleanupCount})
+          Clean HTML ({cleanupCount})
         </button>
       {/if}
       <button
@@ -284,15 +324,22 @@
         title="Copy BBCode to clipboard"
         onclick={() => copyBbcode(mode === 'markdown' ? convertedBbcode : value)}
       >
-        {copyNotice || 'Copy BBCode'}
+        {copyNotice || 'Copy'}
       </button>
     </div>
 
     <div class="bb-modes">
-      <button type="button" class:active={mode === 'edit'} onclick={() => (mode = 'edit')}>Edit</button>
-      <button type="button" class:active={mode === 'split'} onclick={() => (mode = 'split')}>Split</button>
-      <button type="button" class:active={mode === 'preview'} onclick={() => (mode = 'preview')}>Preview</button>
-      <button type="button" class:active={mode === 'markdown'} onclick={enterMarkdownMode}>.md -&gt; BBCode</button>
+      <button type="button" aria-pressed={mode === 'edit'} onclick={() => (mode = 'edit')}>Edit</button>
+      <button type="button" aria-pressed={mode === 'split'} onclick={() => (mode = 'split')}>Split</button>
+      <button type="button" aria-pressed={mode === 'preview'} onclick={() => (mode = 'preview')}
+        >Preview</button
+      >
+      <button
+        type="button"
+        title="Convert Markdown to BBCode"
+        aria-pressed={mode === 'markdown'}
+        onclick={enterMarkdownMode}>Markdown</button
+      >
     </div>
   </div>
 
@@ -300,33 +347,42 @@
     <div class="bb-panes mode-split">
       <div class="md-left" class:drag-over={dragOver}>
         <div class="md-subbar">
-          <span>
-            Markdown Source {loadedMdName ? `(${loadedMdName})` : '(paste, type, or drop a .md file)'}
+          <span class="filename" title={loadedMdName ?? undefined}>
+            {loadedMdName ?? 'Markdown source'}
           </span>
           {#if mdStatus}
-            <span class="md-status">{mdStatus}</span>
+            <span role="status" class="md-status" title={mdStatus}>{mdStatus}</span>
           {/if}
         </div>
         <textarea
           {rows}
+          aria-label="Markdown source"
           bind:value={mdSource}
           placeholder="# Paste or drop a .md file here&#10;- Headings, tables, > [!NOTE] alerts, <details>, **bold**, *italic*, [links](https://...), ![images](https://...)&#10;- Converts straight to Nexus BBCode"
         ></textarea>
       </div>
       <div class="md-right">
         <div class="md-subbar">
-          <div class="md-opts">
-            <span>Heading tag:</span>
+          <label class="md-opts">
+            Heading
             <select class="bb-select" bind:value={headingStyle}>
               <option value="size">[size][b]</option>
               <option value="heading">[heading]</option>
             </select>
-          </div>
+          </label>
           <div class="bb-modes">
-            <button type="button" class:active={mdPreviewTab === 'rendered'} onclick={() => (mdPreviewTab = 'rendered')}>
+            <button
+              type="button"
+              aria-pressed={mdPreviewTab === 'rendered'}
+              onclick={() => (mdPreviewTab = 'rendered')}
+            >
               Preview
             </button>
-            <button type="button" class:active={mdPreviewTab === 'bbcode'} onclick={() => (mdPreviewTab = 'bbcode')}>
+            <button
+              type="button"
+              aria-pressed={mdPreviewTab === 'bbcode'}
+              onclick={() => (mdPreviewTab = 'bbcode')}
+            >
               BBCode
             </button>
           </div>
@@ -351,8 +407,9 @@
           bind:this={textareaEl}
           {rows}
           {placeholder}
+          aria-label="BBCode"
           maxlength={maxLength}
-          value={value}
+          {value}
           onkeydown={handleKeydown}
           oninput={(e) => onchange((e.currentTarget as HTMLTextAreaElement).value)}
         ></textarea>
@@ -372,27 +429,29 @@
 
 <style>
   .bb-editor {
+    container-type: inline-size;
+    min-width: 0;
     border: 1px solid var(--border);
     border-radius: var(--r-md);
     background: var(--bg-input);
     overflow: hidden;
   }
   .bb-editor.fill-height {
-    flex: 1;
-    min-height: 360px;
+    flex: 1 0 auto;
     display: flex;
     flex-direction: column;
   }
   .bb-editor.fill-height .bb-panes {
-    flex: 1;
-    min-height: 0;
-    overflow: hidden;
+    /* A long preview should scroll independently of the page. */
+    contain: size;
+    flex: 1 0 auto;
+    min-height: 176px;
+    grid-template-rows: minmax(0, 1fr);
   }
   .bb-editor.fill-height textarea,
   .bb-editor.fill-height .bb-preview,
   .bb-editor.fill-height .md-left,
   .bb-editor.fill-height .md-right {
-    height: 100%;
     max-height: none;
     min-height: 0;
     resize: none;
@@ -400,110 +459,142 @@
   .bb-toolbar {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     justify-content: space-between;
     gap: 6px;
-    padding: 4px 6px;
+    padding: 5px 7px;
     background: var(--bg-elevated);
     border-bottom: 1px solid var(--border);
   }
   .bb-buttons,
-  .bb-modes {
+  .bb-modes,
+  .type-tools {
     display: flex;
     flex-wrap: wrap;
-    gap: 3px;
+    gap: 2px;
     align-items: center;
   }
-  .bb-toolbar button,
-  .bb-select {
-    background: var(--bg-input);
+  .type-tools {
+    border-right: 1px solid var(--border);
+    padding-right: 5px;
+    margin-right: 3px;
+  }
+  .type-tools button {
+    font-size: var(--font-size);
+    min-width: 24px;
+  }
+  .bb-modes {
+    padding: 2px;
     border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--bg-input);
+  }
+  .bb-modes button {
+    color: var(--text-muted);
+    font-weight: 500;
+    padding: 0 5px;
+  }
+  button,
+  .bb-select {
+    background: transparent;
+    border: 1px solid transparent;
     border-radius: var(--r-sm);
-    height: 22px;
-    padding: 0 6px;
-    font-size: var(--font-size-xs);
+    min-height: calc(var(--ctrl-h) - 6px);
+    padding: 0 5px;
+    font-size: var(--font-size-sm);
     cursor: pointer;
   }
-  .bb-toolbar button:hover:not(:disabled) {
+  .bb-select {
+    background: var(--bg-elevated);
+    padding: 0 3px;
+  }
+  .bb-select.size {
+    width: 4.5em;
+  }
+  .bb-select.insert {
+    width: 5.2em;
+  }
+  button:hover:not(:disabled),
+  .bb-select:hover {
     background: var(--bg-hover);
+    color: var(--text);
   }
-  .bb-toolbar button:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
+  button:focus-visible,
+  .bb-select:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
   }
-  .bb-modes button.active {
+  .bb-modes button[aria-pressed='true'],
+  .apply-btn {
     background: var(--accent-soft);
-    border-color: var(--accent);
     color: var(--accent);
-    font-weight: 600;
+    border-color: var(--accent-border);
   }
   .clean-btn {
-    border-color: var(--warning) !important;
     color: var(--warning);
-  }
-  .apply-btn {
-    border-color: var(--accent) !important;
-    background: var(--accent-soft) !important;
-    color: var(--accent);
-    font-weight: 600;
   }
   .bb-panes {
     display: grid;
-    min-height: 200px;
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 130px;
   }
   .bb-panes.mode-split {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .bb-panes.mode-edit,
-  .bb-panes.mode-preview {
-    grid-template-columns: 1fr;
+  .bb-panes > * {
+    min-width: 0;
   }
   textarea {
     width: 100%;
-    height: 100%;
-    min-height: 200px;
+    min-height: 130px;
     border: none;
     outline: none;
     resize: vertical;
-    padding: 8px;
+    padding: 12px;
     background: var(--bg-input);
     font-family: var(--font-mono);
-    font-size: 11.5px;
-    line-height: 1.45;
+    font-size: var(--font-size);
+    line-height: 1.55;
+  }
+  textarea:focus {
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
   .bb-preview {
-    padding: 8px;
+    padding: 12px;
+    background: var(--bg-elevated);
     border-left: 1px solid var(--border);
-    overflow-y: auto;
+    overflow: auto;
     max-height: 440px;
-    word-break: break-word;
-    font-size: var(--font-size-sm);
+    overflow-wrap: anywhere;
+    font-size: var(--font-size);
+    line-height: 1.55;
   }
   .mode-preview .bb-preview,
   .md-prev {
     border-left: none;
   }
-  .md-left {
+  .md-left,
+  .md-right {
     display: flex;
     flex-direction: column;
-    min-height: 200px;
+    min-height: 180px;
   }
   .md-left.drag-over {
     outline: 2px dashed var(--accent);
     outline-offset: -2px;
   }
-  .md-left textarea {
+  .md-left textarea,
+  .md-prev {
     flex: 1;
-    min-height: 0;
   }
   .md-right {
-    display: flex;
-    flex-direction: column;
     border-left: 1px solid var(--border);
-    min-height: 200px;
     max-height: 440px;
   }
   .md-subbar {
     display: flex;
+    flex-wrap: wrap;
+    min-height: calc(var(--ctrl-h) + 10px);
     justify-content: space-between;
     align-items: center;
     gap: 6px;
@@ -513,10 +604,20 @@
     font-size: var(--font-size-xs);
     color: var(--text-muted);
   }
-  .md-opts {
+  .md-subbar .md-opts {
     display: flex;
+    flex-direction: row;
     align-items: center;
     gap: 5px;
+  }
+  .md-left .md-subbar {
+    flex-wrap: nowrap;
+  }
+  .filename,
+  .md-status {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .md-status {
     color: var(--accent);
@@ -524,21 +625,45 @@
   }
   .md-bbcode {
     margin: 0;
-    padding: 8px;
+    padding: 12px;
     overflow: auto;
     flex: 1;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--font-size);
     white-space: pre-wrap;
     word-break: break-word;
   }
   .empty-preview {
     color: var(--text-muted);
   }
+  @container (max-width: 720px) {
+    .bb-buttons,
+    .type-tools {
+      gap: 1px;
+    }
+    .bb-buttons > button {
+      padding-inline: 4px;
+    }
+  }
+  @container (max-width: 560px) {
+    .bb-panes.mode-split {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .bb-editor.fill-height .bb-panes.mode-split {
+      grid-template-rows: repeat(2, minmax(0, 1fr));
+      min-height: 375px;
+    }
+    .mode-split > .bb-preview,
+    .md-right {
+      border-left: none;
+      border-top: 1px solid var(--border);
+      max-height: 220px;
+    }
+  }
   :global(.bb-heading) {
     margin: 6px 0 4px;
     color: var(--accent);
-    font-size: 13px;
+    font-size: var(--font-size);
   }
   :global(.bb-quote) {
     margin: 6px 0;
@@ -548,7 +673,7 @@
   }
   :global(.bb-quote-author) {
     font-weight: 600;
-    font-size: 11px;
+    font-size: var(--font-size-xs);
     color: var(--text-muted);
     margin-bottom: 2px;
   }
@@ -559,7 +684,7 @@
     padding: 6px 8px;
     overflow-x: auto;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--font-size-sm);
   }
   :global(.bb-list) {
     margin: 4px 0;

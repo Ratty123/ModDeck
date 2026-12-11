@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { computeLineDiff, type DiffLine } from '../bbcode/diff';
 
   interface DiffSection {
@@ -14,6 +15,7 @@
     targetLabel?: string;
     endpointLabel: string;
     summaryBullets?: string[];
+    children?: Snippet;
     diffSections?: DiffSection[];
     confirmLabel?: string;
     busy?: boolean;
@@ -28,6 +30,7 @@
     targetLabel = '',
     endpointLabel,
     summaryBullets = [],
+    children,
     diffSections = [],
     confirmLabel = 'Confirm & Send to Nexus',
     busy = false,
@@ -42,6 +45,13 @@
     })),
   );
 
+  function show(node: HTMLDialogElement) {
+    // The test DOM lacks the native modal API.
+    if (node.showModal) node.showModal();
+    else node.open = true;
+    return { destroy: () => node.close?.() };
+  }
+
   function lineClass(line: DiffLine): string {
     if (line.kind === 'added') return 'diff-added';
     if (line.kind === 'removed') return 'diff-removed';
@@ -50,17 +60,27 @@
 </script>
 
 {#if open}
-  <div class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-write-title">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2 id="confirm-write-title">{title}</h2>
-        <span class="endpoint-pill">{endpointLabel}</span>
-      </div>
+  <dialog
+    use:show
+    class="modal-card"
+    aria-labelledby="confirm-write-title"
+    aria-describedby="write-description"
+    oncancel={(event) => {
+      event.preventDefault();
+      if (!busy) onCancel();
+    }}
+  >
+    <div class="modal-header">
+      <h2 id="confirm-write-title">{title}</h2>
+      <span class="endpoint-pill">{endpointLabel}</span>
+    </div>
 
+    <div class="modal-content">
       {#if targetLabel}
         <p class="target-line"><strong>Target:</strong> {targetLabel}</p>
       {/if}
-      <p class="desc-line">{description}</p>
+      <p class="desc-line" id="write-description">{description}</p>
+      {@render children?.()}
 
       {#if summaryBullets.length > 0}
         <ul class="summary-list">
@@ -85,53 +105,64 @@
           </div>
         </div>
       {/each}
-
-      <div class="modal-actions">
-        <button class="btn" onclick={onCancel} disabled={busy}>Cancel</button>
-        <button class="btn btn-primary" onclick={onConfirm} disabled={busy}>
-          {busy ? 'Sending...' : confirmLabel}
-        </button>
-      </div>
     </div>
-  </div>
+    <div class="modal-actions">
+      <button class="btn" onclick={onCancel} disabled={busy}>Cancel</button>
+      <button class="btn btn-primary" onclick={onConfirm} disabled={busy}>
+        {busy ? 'Sending...' : confirmLabel}
+      </button>
+    </div>
+  </dialog>
 {/if}
 
 <style>
-  .modal-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.65);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 300;
-    padding: 16px;
+  .modal-card::backdrop {
+    background: rgb(0 0 0 / 65%);
   }
   .modal-card {
     background: var(--bg-elevated);
+    color: var(--text);
     border: 1px solid var(--border-strong);
     border-radius: var(--r-lg);
-    width: min(720px, 100%);
-    max-height: 86vh;
-    overflow-y: auto;
-    padding: 14px 16px;
+    width: min(740px, 94vw);
+    max-height: 89vh;
+    padding: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    box-shadow: 0 16px 70px rgb(0 0 0 / 32%);
+  }
+  .modal-card[open] {
+    display: flex;
+    flex-direction: column;
   }
   .modal-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding-bottom: 8px;
+    padding: 16px 20px;
     border-bottom: 1px solid var(--border);
-    margin-bottom: 8px;
   }
   .modal-header h2 {
     margin: 0;
-    font-size: 14px;
+    font-size: 1.375rem;
+    font-weight: 600;
+  }
+  .modal-content {
+    padding: 12px 20px 16px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .desc-line {
+    color: var(--text-muted);
+  }
+  .summary-list li + li {
+    margin-top: 5px;
   }
   .endpoint-pill {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--font-size-xs);
     padding: 2px 6px;
     border-radius: var(--r-sm);
     background: var(--accent-soft);
@@ -163,7 +194,7 @@
     border-radius: var(--r-md);
     background: var(--bg-input);
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--font-size-sm);
     max-height: 220px;
     overflow: auto;
     padding: 6px;
@@ -195,8 +226,7 @@
     display: flex;
     justify-content: flex-end;
     gap: 8px;
-    margin-top: 12px;
-    padding-top: 10px;
+    padding: 14px 20px;
     border-top: 1px solid var(--border);
   }
 </style>

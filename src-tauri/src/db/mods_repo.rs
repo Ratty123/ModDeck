@@ -55,36 +55,90 @@ impl Database {
     /// On a mod's very first insert, `seen_comment_count` is initialized to `comment_count` so
     /// existing historical comments do not trigger false alerts.
     pub fn upsert_team_mods(&self, mods: &[TeamModRaw]) -> Result<Vec<CommentAlert>, AppError> {
+        self.sync_portfolio(0, mods)
+    }
+
+    pub fn sync_portfolio(
+        &self,
+        author: u64,
+        mods: &[TeamModRaw],
+    ) -> Result<Vec<CommentAlert>, AppError> {
+        use super::activity::{preferences, push};
         let mut conn = self.lock()?;
         let tx = conn.transaction()?;
         let now = chrono::Utc::now().to_rfc3339();
         let mut alerts = Vec::new();
+        let prefs = preferences(&tx, author)?;
 
         for item in mods {
             let m = &item.mod_item;
-            let existing: Option<(u64, u64)> = tx
-                .query_row(
-                    "SELECT comment_count, seen_comment_count FROM mods WHERE id = ?1",
-                    [&m.id],
-                    |r| Ok((r.get::<_, i64>(0)? as u64, r.get::<_, i64>(1)? as u64)),
-                )
-                .optional()?;
-
-            let seen_count = match existing {
-                Some((_, seen)) => {
-                    if item.comment_count > seen {
-                        alerts.push(CommentAlert {
-                            mod_id: m.id.clone(),
-                            mod_name: m.name.clone(),
-                            game_domain: m.game.domain_name.clone(),
-                            game_scoped_id: m.game_scoped_id.clone(),
-                            new_comments: item.comment_count - seen,
-                        });
-                    }
-                    seen
+            let existing=tx.query_row(
+                "SELECT comment_count,seen_comment_count,downloads,quarantined_file_count,pending_media_count,file_count,status FROM mods WHERE id=?",
+                [&m.id],|r|Ok((r.get::<_,u64>(0)?,r.get::<_,u64>(1)?,r.get::<_,u64>(2)?,r.get::<_,u64>(3)?,r.get::<_,u64>(4)?,r.get::<_,u64>(5)?,r.get::<_,String>(6)?))).optional()?;
+            let mut seen_count = item.comment_count;
+            if let Some((last, seen, downloads, quarantine, media, files, status)) = existing {
+                seen_count = seen.min(item.comment_count);
+                if item.comment_count > last {
+                    let delta = item.comment_count - last;
+                    alerts.push(CommentAlert {
+                        mod_id: m.id.clone(),
+                        mod_name: m.name.clone(),
+                        game_domain: m.game.domain_name.clone(),
+                        game_scoped_id: m.game_scoped_id.clone(),
+                        new_comments: delta,
+                    });
+                    push(
+                        &tx,
+                        author,
+                        &m.id,
+                        "comment",
+                        &format!("{delta} new comment(s)"),
+                        None,
+                    )?;
                 }
-                None => item.comment_count,
-            };
+                for (kind, label, old, current) in [
+                    (
+                        "quarantine",
+                        "Quarantined files",
+                        quarantine,
+                        item.quarantined_file_count,
+                    ),
+                    ("media", "Pending media", media, item.pending_media_count),
+                    ("file", "Files", files, item.file_count),
+                ] {
+                    if old != current {
+                        push(
+                            &tx,
+                            author,
+                            &m.id,
+                            kind,
+                            &format!("{label} changed from {old} to {current}"),
+                            None,
+                        )?;
+                    }
+                }
+                if status != m.status {
+                    push(
+                        &tx,
+                        author,
+                        &m.id,
+                        "file",
+                        &format!("Status changed from {status} to {}", m.status),
+                        None,
+                    )?;
+                }
+                let step = prefs.milestones.get(&m.id).copied().unwrap_or(1000);
+                if step > 0 && item.stats.downloads / step > downloads / step {
+                    push(
+                        &tx,
+                        author,
+                        &m.id,
+                        "milestone",
+                        &format!("Passed {} downloads", item.stats.downloads / step * step),
+                        None,
+                    )?;
+                }
+            }
 
             let cat_name = item.category.as_ref().map(|c| c.name.clone());
             tx.execute(

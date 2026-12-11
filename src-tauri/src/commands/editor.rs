@@ -4,7 +4,7 @@ use serde::Serialize;
 use tauri::State;
 
 use crate::db::audit_repo::NewWriteAudit;
-use crate::db::editor_repo::{DescriptionDraft, DescriptionHistoryEntry, ReusableBlock};
+use crate::db::editor_repo::{DescriptionDraft, DescriptionHistoryEntry, ReusableBlock, TextBase};
 use crate::error::AppError;
 use crate::AppState;
 
@@ -63,6 +63,7 @@ pub async fn load_mod_text(
 
 #[tauri::command]
 pub async fn save_draft(
+    base: Option<TextBase>,
     mod_id: String,
     summary: Option<String>,
     description: Option<String>,
@@ -70,7 +71,7 @@ pub async fn save_draft(
 ) -> Result<DescriptionDraft, String> {
     state
         .db
-        .save_draft(&mod_id, summary.as_deref(), description.as_deref())
+        .save_based_draft(&mod_id, summary.as_deref(), description.as_deref(), base)
         .map_err(String::from)
 }
 
@@ -85,8 +86,31 @@ pub async fn publish_mod_text(
     summary: Option<String>,
     description: Option<String>,
     change_note: Option<String>,
+    expected: TextBase,
+    draft_timestamp: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<DescriptionHistoryEntry, String> {
+    let cached = state
+        .db
+        .get_dashboard_mods()?
+        .into_iter()
+        .find(|m| m.id == mod_id);
+    let live = load_mod_text(
+        mod_id.clone(),
+        cached.as_ref().map(|m| m.game_domain.clone()),
+        cached.map(|m| m.game_scoped_id),
+        state.clone(),
+    )
+    .await?;
+    if live.remote_description.as_deref().unwrap_or_default() != expected.description
+        || live.remote_summary.as_deref().unwrap_or_default() != expected.summary
+    {
+        return Err(
+            "Nexus text changed since review. Refresh and resolve changes before publishing."
+                .into(),
+        );
+    }
+    let summary = summary.map(|s| crate::nexus::v3_mods::collapse_whitespace(&s));
     let res = state
         .nexus
         .edit_mod_text(&mod_id, summary.clone(), description.clone())
@@ -116,12 +140,18 @@ pub async fn publish_mod_text(
 
     let history = state
         .db
-        .record_description_publish(&mod_id, summary.as_deref(), description.as_deref())
+        .record_revision(
+            &mod_id,
+            Some(summary.as_deref().unwrap_or(&expected.summary)),
+            Some(description.as_deref().unwrap_or(&expected.description)),
+            Some(&expected),
+            Some(&audit_summary),
+            draft_timestamp.as_deref(),
+        )
         .map_err(String::from)?;
     let _ = state
         .db
         .update_mod_summary_and_version(&mod_id, summary.as_deref(), None);
-    let _ = state.db.delete_draft(&mod_id);
     Ok(history)
 }
 

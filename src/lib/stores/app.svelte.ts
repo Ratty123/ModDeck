@@ -1,6 +1,7 @@
 import { api, parseUiError } from '../api/commands';
 import type {
   AppSettings,
+  Activity,
   AuthStatus,
   DashboardMod,
   DensityMode,
@@ -11,13 +12,7 @@ import type {
 } from '../types/ipc';
 
 export type NavRoute =
-  | 'dashboard'
-  | 'stats'
-  | 'bugs'
-  | 'editor'
-  | 'publish'
-  | 'ai'
-  | 'settings';
+  'activity' | 'projects' | 'dashboard' | 'stats' | 'bugs' | 'editor' | 'publish' | 'ai' | 'settings';
 
 export interface ToastMessage {
   id: number;
@@ -50,6 +45,22 @@ class AppStore {
   mods = $state<DashboardMod[]>([]);
   pendingActions = $state<PendingAiAction[]>([]);
   selectedModId = $state<string | null>(null);
+  bugTarget = $state<string | null>(null);
+  statsTarget = $state<string | null>(null);
+  activity = $state<Activity[]>([]);
+  clock = $state(Date.now());
+  get unreadActivities() {
+    return this.activity.filter((e) => !e.seen && !e.dismissed && e.snoozed_until <= this.clock);
+  }
+  async refreshActivity() {
+    if (!this.auth.signed_in) return;
+    try {
+      this.activity = await api.activity();
+      this.clock = Date.now();
+    } catch (e) {
+      this.setError(e);
+    }
+  }
   bugFilterModId = $state<string | null>(null);
   syncing = $state(false);
   lastSyncedAt = $state<string | null>(null);
@@ -65,6 +76,7 @@ class AppStore {
   settings = $state<AppSettings>({
     theme: 'moddeck',
     density: 'compact',
+    font_size: null,
     polling_enabled: true,
     polling_interval_minutes: 15,
     desktop_notifications: true,
@@ -77,6 +89,9 @@ class AppStore {
     ai_cli_path: '',
     hide_nexus_hidden_mods: false,
   });
+  private savedSettings = this.settings;
+  private pendingSettings: Partial<AppSettings>[] = [];
+  private settingsQueue = Promise.resolve();
   lastError = $state<UiError | null>(null);
   toasts = $state<ToastMessage[]>([]);
   private nextToastId = 1;
@@ -86,6 +101,17 @@ class AppStore {
       return this.mods.filter((m) => m.status !== 'hidden');
     }
     return this.mods;
+  }
+
+  get selectedMod(): DashboardMod | undefined {
+    return this.mods.find((m) => m.id === this.selectedModId) ?? this.activeMods[0];
+  }
+
+  // A dashboard shortcut can target a mod revealed by Show hidden. Keep just
+  // that selection in the picker without changing bulk operations or filters.
+  modsForPicker(selectedId: string): DashboardMod[] {
+    if (!this.settings.hide_nexus_hidden_mods) return this.mods;
+    return this.mods.filter((m) => m.status !== 'hidden' || m.id === selectedId);
   }
 
   get totalNewComments(): number {
@@ -120,7 +146,8 @@ class AppStore {
     this.lastError = null;
   }
 
-  applyAppearance(theme: ThemeId, density: DensityMode) {
+  private applyAppearance() {
+    const { theme, density, font_size } = this.settings;
     const root = document.documentElement;
     if (theme === 'system') {
       const prefersLight = window.matchMedia('(prefers-color-scheme: light)').matches;
@@ -129,43 +156,59 @@ class AppStore {
       root.dataset.theme = theme;
     }
     root.dataset.density = density;
+    if (font_size == null) root.style.removeProperty('--user-font-size');
+    else root.style.setProperty('--user-font-size', `${font_size}px`);
   }
 
-  async setThemeQuick(theme: ThemeId) {
-    const next: AppSettings = { ...this.settings, theme };
-    this.settings = next;
-    this.applyAppearance(theme, next.density);
+  // The backend writes the whole settings object. Preview edits immediately,
+  // but send each change against the last successful save in order.
+  updateSettings(changes: Partial<AppSettings>) {
+    if (!this.pendingSettings.length) this.savedSettings = this.settings;
+    this.pendingSettings.push(changes);
+    this.settings = { ...this.settings, ...changes };
+    this.applyAppearance();
+    const write = this.settingsQueue.then(async () => {
+      try {
+        this.savedSettings = await api.updateSettings({ ...this.savedSettings, ...changes });
+      } finally {
+        this.pendingSettings.shift();
+        this.settings = Object.assign({}, this.savedSettings, ...this.pendingSettings);
+        this.applyAppearance();
+      }
+    });
+    // Let callers handle errors without blocking subsequent edits.
+    this.settingsQueue = write.catch(() => {});
+    return write;
+  }
+
+  flushSettings() {
+    return this.settingsQueue;
+  }
+
+  private async quickSettings(changes: Partial<AppSettings>) {
     try {
-      this.settings = await api.updateSettings(next);
+      await this.updateSettings(changes);
     } catch (e) {
       this.setError(e);
     }
   }
 
-  async setDensityQuick(density: DensityMode) {
-    const next: AppSettings = { ...this.settings, density };
-    this.settings = next;
-    this.applyAppearance(next.theme, density);
-    try {
-      this.settings = await api.updateSettings(next);
-    } catch (e) {
-      this.setError(e);
-    }
+  setThemeQuick(theme: ThemeId) {
+    return this.quickSettings({ theme });
+  }
+
+  setDensityQuick(density: DensityMode) {
+    return this.quickSettings({ density });
+  }
+
+  setFontSizeQuick(size: number | null) {
+    return this.quickSettings({ font_size: size });
   }
 
   async setHideNexusHiddenMods(hide: boolean) {
-    const next: AppSettings = { ...this.settings, hide_nexus_hidden_mods: hide };
-    this.settings = next;
-    if (
-      this.selectedModId &&
-      !this.activeMods.some((m) => m.id === this.selectedModId)
-    ) {
+    await this.quickSettings({ hide_nexus_hidden_mods: hide });
+    if (this.selectedModId && !this.activeMods.some((m) => m.id === this.selectedModId)) {
       this.selectedModId = this.activeMods[0]?.id ?? null;
-    }
-    try {
-      this.settings = await api.updateSettings(next);
-    } catch (e) {
-      this.setError(e);
     }
   }
 
@@ -180,11 +223,11 @@ class AppStore {
   async bootstrap() {
     try {
       const s = await api.getSettings();
-      this.settings = s;
-      this.applyAppearance(s.theme, s.density);
+      this.settings = { ...s, font_size: s.font_size ?? null };
     } catch {
-      this.applyAppearance('moddeck', 'compact');
+      // Keep local defaults when settings cannot be loaded.
     }
+    this.applyAppearance();
 
     try {
       const status = await api.tryRestoreSession();
@@ -192,9 +235,7 @@ class AppStore {
       if (status.signed_in) {
         const cached = await api.getDashboardMods();
         this.mods = cached;
-        if (!this.selectedModId && cached.length > 0) {
-          this.selectedModId = cached[0].id;
-        }
+        this.selectedModId = this.selectedMod?.id ?? null;
         await Promise.all([this.refreshRateLimits(), this.refreshPendingActions()]);
       }
     } catch (e) {
@@ -212,9 +253,7 @@ class AppStore {
       const res = await api.syncMods();
       this.mods = res.mods;
       this.lastSyncedAt = new Date().toLocaleTimeString();
-      if (!this.selectedModId && res.mods.length > 0) {
-        this.selectedModId = res.mods[0].id;
-      }
+      this.selectedModId = this.selectedMod?.id ?? null;
       await this.refreshRateLimits();
       if (res.new_comment_alerts.length > 0) {
         const count = res.new_comment_alerts.reduce((a, b) => a + b.new_comments, 0);
@@ -235,7 +274,9 @@ class AppStore {
     }
   }
 
-  openBugsForMod(modId: string) {
+  openBugsForMod(modId: string, bugId: string | null = null) {
+    this.selectedModId = modId;
+    this.bugTarget = bugId;
     this.bugFilterModId = modId;
     this.route = 'bugs';
   }
@@ -252,6 +293,7 @@ class AppStore {
 
   openStatsForMod(modId: string) {
     this.selectedModId = modId;
+    this.statsTarget = modId;
     this.route = 'stats';
   }
 }

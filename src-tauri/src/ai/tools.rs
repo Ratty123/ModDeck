@@ -31,6 +31,14 @@ pub struct ToolContext {
 pub fn all_tool_definitions() -> Vec<ToolDefinition> {
     vec![
         ToolDefinition {
+            name:"list_file_versions",description:"Read file version history and upload dates for a Nexus file.",
+            input_schema:json!({"type":"object","required":["file_id"],"properties":{"file_id":{"type":"string"}}}),
+        },
+        ToolDefinition {
+            name:"weekly_activity",description:"Read recent portfolio activity for weekly summaries, excluding private reminders.",
+            input_schema:json!({"type":"object","properties":{}}),
+        },
+        ToolDefinition {
             name: "list_mods",
             description: "List cached mods from ModDeck's local database with stats, open bug counts, and unread comment counts.",
             input_schema: json!({
@@ -250,6 +258,22 @@ pub async fn execute_tool(
     args: Value,
 ) -> Result<Value, AppError> {
     match name {
+        "list_file_versions" => Ok(json!(
+            ctx.nexus
+                .get_mod_file_versions(&req_str(&args, "file_id")?)
+                .await?
+        )),
+        "weekly_activity" => {
+            let owner = ensure_user(ctx).await?.user_id;
+            let since = (chrono::Utc::now() - chrono::Duration::days(7)).to_rfc3339();
+            Ok(json!(ctx
+                .db
+                .events(owner)?
+                .into_iter()
+                .filter(|e| e.created_at >= since && e.kind != "reminder")
+                .take(200)
+                .collect::<Vec<_>>()))
+        }
         "list_mods" => {
             let include_hidden = args
                 .get("include_hidden")
@@ -369,8 +393,10 @@ pub async fn execute_tool(
                     "Provide summary and/or description.".into(),
                 ));
             }
+            let live = ctx.nexus.get_mod_details(&mod_id).await?;
             let payload_json = serde_json::to_string(&json!({
                 "mod_id": mod_id,
+                "expected":{"summary":live.summary.unwrap_or_default(),"description":live.description.unwrap_or_default()},
                 "summary": summary,
                 "description": description
             }))
@@ -490,6 +516,15 @@ pub async fn approve_and_execute_pending_action(
             let mod_id = req_str(&payload, "mod_id")?;
             let summary = opt_str(&payload, "summary");
             let description = opt_str(&payload, "description");
+            let live = nexus.get_mod_details(&mod_id).await?;
+            let before = crate::db::editor_repo::TextBase {
+                summary: live.summary.unwrap_or_default(),
+                description: live.description.unwrap_or_default(),
+            };
+            if payload["expected"] != json!(before) {
+                return Err(AppError::ValidationFailed("Remote text has changed or the proposal predates revision checks. Request a fresh proposal.".into()));
+            }
+            let summary = summary.map(|s| crate::nexus::v3_mods::collapse_whitespace(&s));
             let res = nexus
                 .edit_mod_text(&mod_id, summary.clone(), description.clone())
                 .await;
@@ -506,8 +541,14 @@ pub async fn approve_and_execute_pending_action(
                 },
             });
             res?;
-            let _ =
-                db.record_description_publish(&mod_id, summary.as_deref(), description.as_deref());
+            db.record_revision(
+                &mod_id,
+                Some(summary.as_deref().unwrap_or(&before.summary)),
+                Some(description.as_deref().unwrap_or(&before.description)),
+                Some(&before),
+                Some(&action.reason),
+                None,
+            )?;
             Ok("Mod text updated on Nexus (204).".to_string())
         }
         "bug_triage" => {

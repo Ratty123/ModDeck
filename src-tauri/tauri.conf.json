@@ -16,8 +16,9 @@
         "title": "ModDeck",
         "width": 1280,
         "height": 840,
-        "minWidth": 960,
-        "minHeight": 640,
+        "minWidth": 900,
+        "minHeight": 430,
+        "preventOverflow": true,
         "resizable": true
       }
     ],

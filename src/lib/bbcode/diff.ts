@@ -6,11 +6,18 @@ export interface DiffLine {
 }
 
 export function computeLineDiff(beforeText: string, afterText: string): DiffLine[] {
-  const a = beforeText.replace(/\r\n/g, '\n').split('\n');
-  const b = afterText.replace(/\r\n/g, '\n').split('\n');
+  const a = beforeText ? beforeText.replace(/\r\n/g, '\n').split('\n') : [];
+  const b = afterText ? afterText.replace(/\r\n/g, '\n').split('\n') : [];
   const n = a.length;
   const m = b.length;
 
+  // Bound memory for large Markdown imports and long multi-mod reviews.
+  if (n * m > 2000000) {
+    return [
+      ...a.map((text) => ({ kind: 'removed' as const, text })),
+      ...b.map((text) => ({ kind: 'added' as const, text })),
+    ];
+  }
   // LCS matrix
   const dp: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
   for (let i = n - 1; i >= 0; i--) {

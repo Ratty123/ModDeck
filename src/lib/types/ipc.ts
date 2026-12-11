@@ -180,6 +180,7 @@ export interface ModBug {
   last_activity_at: string;
   url: string;
   is_unread?: boolean;
+  reply_text?: string | null;
 }
 
 export interface ModBugReply {
@@ -223,7 +224,13 @@ export interface ReplyTemplate {
   updated_at: string;
 }
 
+export interface TextBase {
+  summary: string;
+  description: string;
+}
 export interface DescriptionDraft {
+  base_summary: string | null;
+  base_description: string | null;
   mod_id: string;
   summary: string | null;
   description: string | null;
@@ -231,6 +238,9 @@ export interface DescriptionDraft {
 }
 
 export interface DescriptionHistoryEntry {
+  previous_summary: string | null;
+  previous_description: string | null;
+  change_note: string | null;
   id: number;
   mod_id: string;
   summary: string | null;
@@ -286,7 +296,9 @@ export interface ReleaseRequest {
   show_requirements_pop_up: boolean;
   update_mod_version: boolean;
   archive_existing_file: boolean;
-  changelog: string | null;
+  step_id: string;
+  expected_md5: string;
+  changelog_pending: boolean;
 }
 
 export interface ReleaseResult {
@@ -339,6 +351,7 @@ export type DensityMode = 'compact' | 'standard';
 export interface AppSettings {
   theme: ThemeId;
   density: DensityMode;
+  font_size: number | null;
   polling_enabled: boolean;
   polling_interval_minutes: number;
   desktop_notifications: boolean;
@@ -433,4 +446,34 @@ export interface McpStatus {
   agy_mcp_cmd: string;
   codex_mcp_cmd: string;
   recent_activity: McpActivityEvent[];
+}
+export interface FileVersion {
+  id: string;
+  name: string;
+  version: string;
+  category: string;
+  uploaded_at: string | null;
+  is_primary: boolean;
+  size_in_bytes: number;
+}
+export interface Changelog {
+  version: string;
+  entries: string[];
+}
+export interface ArchiveItem {
+  path: string;
+  size: number | null;
+  crc: string | null;
+}
+export interface Activity {
+  id: number;
+  mod_id: string;
+  kind: string;
+  message: string;
+  bug_id: string | null;
+  created_at: string;
+  seen: boolean;
+  dismissed: boolean;
+  snoozed_until: number;
+  notified: boolean;
 }

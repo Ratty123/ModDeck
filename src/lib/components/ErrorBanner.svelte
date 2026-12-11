@@ -38,6 +38,7 @@
   }
   .error-title {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-start;
     gap: 6px;
     font-weight: 600;
@@ -46,12 +47,12 @@
   }
   .error-code {
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: var(--font-size-xs);
     padding: 1px 5px;
     border-radius: var(--r-sm);
     background: var(--danger);
     color: #fff;
-    flex-shrink: 0;
+    max-width: 100%;
   }
   .error-hint {
     margin-top: 2px;

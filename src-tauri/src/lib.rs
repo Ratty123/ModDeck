@@ -30,6 +30,8 @@ use crate::services::poller::{spawn_background_poller, sync_mods_and_snapshots};
 
 pub struct AppState {
     pub db: Arc<Database>,
+    pub upload_lock: Mutex<()>,
+    pub upload_cancel: tokio::sync::watch::Sender<()>,
     pub api_key_provider: Arc<ApiKeyProvider>,
     pub nexus: Arc<NexusClient>,
     pub posts: Arc<dyn PostsProvider>,
@@ -136,6 +138,8 @@ pub fn run() {
             let mcp_token = Arc::new(RwLock::new(load_or_create_mcp_token()));
 
             let app_state = AppState {
+                upload_lock: Mutex::new(()),
+                upload_cancel: tokio::sync::watch::channel(()).0,
                 db: db.clone(),
                 api_key_provider: api_key_provider.clone(),
                 nexus: nexus.clone(),
@@ -232,6 +236,17 @@ pub fn run() {
             commands::publish::list_upload_history,
             commands::posts::open_posts_panel,
             commands::posts::mark_comments_seen,
+            commands::workspace::author_records,
+            commands::workspace::save_author_record,
+            commands::workspace::activity_feed,
+            commands::workspace::update_activity,
+            commands::workspace::report_dates,
+            commands::workspace::workspace_backup,
+            commands::project::inspect_archive,
+            commands::project::git_log,
+            commands::project::check_page_link,
+            commands::publish::cancel_upload,
+            commands::publish::publish_changelog,
             commands::settings::get_settings,
             commands::settings::update_settings,
             commands::settings::get_rate_limits,

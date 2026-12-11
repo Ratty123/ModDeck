@@ -83,13 +83,26 @@ impl NexusClient {
 
     pub async fn get_mod_changelogs(&self, mod_id: &str) -> Result<Vec<ModChangelog>, AppError> {
         let url = self.v3_url(&format!("/mods/{mod_id}/changelogs"));
-        let resp = self
-            .send_authed(Method::GET, &url, |b| {
-                b.query(&[("page", 1), ("page_size", 100)])
-            })
-            .await?;
-        let env: V3DataEnvelope<Vec<ModChangelog>> = Self::parse_json(resp).await?;
-        Ok(env.data)
+        let mut all = Vec::new();
+        for page in 1.. {
+            let resp = self
+                .send_authed(Method::GET, &url, |b| {
+                    b.query(&[("page", page), ("page_size", 100)])
+                })
+                .await?;
+            let env: V3DataEnvelope<Vec<ModChangelog>> = Self::parse_json(resp).await?;
+            if env.data.is_empty() {
+                break;
+            }
+            all.extend(env.data);
+            if env
+                .meta
+                .is_none_or(|meta| all.len() as u64 >= meta.total_count)
+            {
+                break;
+            }
+        }
+        Ok(all)
     }
 
     pub async fn add_mod_changelog(

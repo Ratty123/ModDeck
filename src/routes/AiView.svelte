@@ -3,13 +3,7 @@
   import { api } from '../lib/api/commands';
   import ConfirmWriteDialog from '../lib/components/ConfirmWriteDialog.svelte';
   import { appStore } from '../lib/stores/app.svelte';
-  import type {
-    ChatTurn,
-    DetectedCli,
-    McpStatus,
-    PendingAiAction,
-    ToolCallSummary,
-  } from '../lib/types/ipc';
+  import type { ChatTurn, DetectedCli, McpStatus, PendingAiAction, ToolCallSummary } from '../lib/types/ipc';
 
   const CLI_PRESETS: Record<string, { label: string; defaultModel: string }> = {
     claude_cli: { label: 'Claude CLI (Local Login)', defaultModel: '' },
@@ -22,8 +16,16 @@
     ollama: { label: 'Ollama (Local)', baseUrl: 'http://localhost:11434/v1', model: 'qwen2.5:14b' },
     lmstudio: { label: 'LM Studio (Local)', baseUrl: 'http://localhost:1234/v1', model: 'local-model' },
     openai: { label: 'OpenAI (API Key)', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
-    openrouter: { label: 'OpenRouter (API Key)', baseUrl: 'https://openrouter.ai/api/v1', model: 'anthropic/claude-3.5-sonnet' },
-    gemini: { label: 'Gemini (API Key)', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash' },
+    openrouter: {
+      label: 'OpenRouter (API Key)',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      model: 'anthropic/claude-3.5-sonnet',
+    },
+    gemini: {
+      label: 'Gemini (API Key)',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+      model: 'gemini-2.5-flash',
+    },
     custom: { label: 'Custom OpenAI-compatible', baseUrl: '', model: '' },
   };
 
@@ -90,14 +92,12 @@
   async function saveAiConfig() {
     savingConfig = true;
     try {
-      const updated = await api.updateSettings({
-        ...appStore.settings,
+      await appStore.updateSettings({
         ai_provider: aiProvider,
         ai_base_url: aiBaseUrl,
         ai_model: aiModel,
         ai_cli_path: aiCliPath,
       });
-      appStore.settings = updated;
       if (!isCli && aiKeyInput.trim()) {
         await api.aiSaveApiKey(aiKeyInput.trim());
         aiKeyInput = '';
@@ -140,13 +140,8 @@
     messages = nextHistory;
     chatBusy = true;
     try {
-      const res = await api.aiChatSend(
-        nextHistory.map((m) => ({ role: m.role, content: m.content })),
-      );
-      messages = [
-        ...nextHistory,
-        { role: 'assistant', content: res.reply, tools: res.tool_events },
-      ];
+      const res = await api.aiChatSend(nextHistory.map((m) => ({ role: m.role, content: m.content })));
+      messages = [...nextHistory, { role: 'assistant', content: res.reply, tools: res.tool_events }];
       if (res.pending_actions_created.length > 0) {
         await appStore.refreshPendingActions();
         appStore.pushToast(
@@ -257,25 +252,30 @@
 </script>
 
 <section class="page">
-  <header class="page-header">
-    <div>
-      <h1>AI Assistant &amp; MCP Server</h1>
-      <p class="page-sub">
-        Use local AI CLIs (Claude, Codex, Antigravity, Gemini) with no API key, OpenAI-compatible endpoints, or external MCP clients.
-      </p>
-    </div>
-    <div class="tab-bar">
-      <button class="btn btn-xs" class:active={tab === 'chat'} onclick={() => (tab = 'chat')}>
-        Assistant Chat
-      </button>
-      <button class="btn btn-xs" class:active={tab === 'mcp'} onclick={() => { tab = 'mcp'; void refreshMcp(); }}>
-        MCP Server
-      </button>
-      <button class="btn btn-xs" class:active={tab === 'approvals'} onclick={() => { tab = 'approvals'; void appStore.refreshPendingActions(); }}>
-        Pending Approvals ({appStore.pendingApprovalCount})
-      </button>
-    </div>
+  <header class="page-heading">
+    <h1>AI &amp; MCP</h1>
   </header>
+  <nav class="section-tabs" aria-label="AI &amp; MCP views">
+    <button aria-pressed={tab === 'chat'} onclick={() => (tab = 'chat')}> Assistant Chat </button>
+    <button
+      aria-pressed={tab === 'mcp'}
+      onclick={() => {
+        tab = 'mcp';
+        void refreshMcp();
+      }}
+    >
+      MCP Server
+    </button>
+    <button
+      aria-pressed={tab === 'approvals'}
+      onclick={() => {
+        tab = 'approvals';
+        void appStore.refreshPendingActions();
+      }}
+    >
+      Pending Approvals ({appStore.pendingApprovalCount})
+    </button>
+  </nav>
 
   {#if tab === 'chat'}
     <div class="chat-layout">
@@ -284,7 +284,11 @@
         <div class="form-stack">
           <label>
             Provider
-            <select class="select" value={aiProvider} onchange={(e) => applyPreset((e.currentTarget as HTMLSelectElement).value)}>
+            <select
+              class="select"
+              value={aiProvider}
+              onchange={(e) => applyPreset((e.currentTarget as HTMLSelectElement).value)}
+            >
               <optgroup label="Local AI CLIs (No API Key)">
                 {#each Object.entries(CLI_PRESETS) as [id, p]}
                   {@const info = detectedClis.find((c) => c.id === id)}
@@ -306,9 +310,7 @@
               {#if activeCliInfo?.installed}
                 <div class="ok-text">Detected: <code>{activeCliInfo.resolved_path}</code></div>
               {:else}
-                <div class="warn-text">
-                  Not detected on PATH. Install the CLI or set a custom path below.
-                </div>
+                <div class="warn-text">Not detected on PATH. Install the CLI or set a custom path below.</div>
               {/if}
               <div class="cli-hint">
                 {#if aiProvider === 'claude_cli'}
@@ -321,11 +323,21 @@
 
             <label>
               CLI Executable Override (optional)
-              <input type="text" class="input mono" bind:value={aiCliPath} placeholder="Auto-detect on PATH" />
+              <input
+                type="text"
+                class="input mono"
+                bind:value={aiCliPath}
+                placeholder="Auto-detect on PATH"
+              />
             </label>
             <label>
               Model Override (optional)
-              <input type="text" class="input mono" bind:value={aiModel} placeholder="Leave blank for CLI default" />
+              <input
+                type="text"
+                class="input mono"
+                bind:value={aiModel}
+                placeholder="Leave blank for CLI default"
+              />
             </label>
           {:else}
             <label>
@@ -338,7 +350,12 @@
             </label>
             <label>
               API Key ({hasAiKey ? 'saved in keychain' : 'optional for local'})
-              <input type="password" class="input mono" bind:value={aiKeyInput} placeholder={hasAiKey ? 'Replace saved key...' : 'Paste key if required'} />
+              <input
+                type="password"
+                class="input mono"
+                bind:value={aiKeyInput}
+                placeholder={hasAiKey ? 'Replace saved key...' : 'Paste key if required'}
+              />
             </label>
           {/if}
 
@@ -349,19 +366,31 @@
             {#if !isCli && hasAiKey}
               <button class="btn" onclick={clearAiKey}>Clear Key</button>
             {/if}
-            <button class="btn" onclick={refreshKeyAndClis} title="Re-scan installed CLIs">Re-scan CLIs</button>
+            <button class="btn" onclick={refreshKeyAndClis} title="Re-scan installed CLIs"
+              >Re-scan CLIs</button
+            >
           </div>
         </div>
 
         <h3 class="panel-title" style="margin-top: 12px;">Quick Prompts</h3>
         <div class="quick-prompts">
-          <button class="btn btn-xs" onclick={() => sendChat('Summarize all open bugs across my mods and highlight high priority ones.')}>
+          <button
+            class="btn btn-xs"
+            onclick={() =>
+              sendChat('Summarize all open bugs across my mods and highlight high priority ones.')}
+          >
             Summarize open bugs
           </button>
-          <button class="btn btn-xs" onclick={() => sendChat('Which mods have unread comments or recent activity?')}>
+          <button
+            class="btn btn-xs"
+            onclick={() => sendChat('Which mods have unread comments or recent activity?')}
+          >
             Check comment alerts
           </button>
-          <button class="btn btn-xs" onclick={() => sendChat('Compare downloads and endorsements across all my mods.')}>
+          <button
+            class="btn btn-xs"
+            onclick={() => sendChat('Compare downloads and endorsements across all my mods.')}
+          >
             Compare mod stats
           </button>
         </div>
@@ -371,7 +400,8 @@
         <div class="chat-log">
           {#if messages.length === 0}
             <div class="chat-empty">
-              Ask the assistant to inspect your mods, check bugs, analyze stats, draft BBCode, or propose updates. Any Nexus write requires your approval.
+              Ask the assistant to inspect your mods, check bugs, analyze stats, draft BBCode, or propose
+              updates. Any Nexus write requires your approval.
             </div>
           {:else}
             {#each messages as msg}
@@ -401,7 +431,8 @@
             type="text"
             class="input chat-input"
             bind:value={promptInput}
-            placeholder="Ask ModDeck AI to inspect mods, bugs, stats, or draft changes..."
+            aria-label="Message"
+            placeholder="Ask about your mods..."
             disabled={chatBusy}
           />
           <button type="submit" class="btn btn-primary" disabled={chatBusy || !promptInput.trim()}>
@@ -429,12 +460,23 @@
           <div class="mcp-controls">
             <label>
               Port
-              <input type="number" class="input mono" style="width: 90px;" bind:value={mcpPort} min={1024} max={65535} />
+              <input
+                type="number"
+                class="input mono"
+                style="width: 90px;"
+                bind:value={mcpPort}
+                min={1024}
+                max={65535}
+              />
             </label>
             {#if mcpStatus.http_running}
-              <button class="btn btn-danger" onclick={() => toggleMcpServer(false)} disabled={mcpBusy}>Stop Server</button>
+              <button class="btn btn-danger" onclick={() => toggleMcpServer(false)} disabled={mcpBusy}
+                >Stop Server</button
+              >
             {:else}
-              <button class="btn btn-primary" onclick={() => toggleMcpServer(true)} disabled={mcpBusy}>Start HTTP MCP</button>
+              <button class="btn btn-primary" onclick={() => toggleMcpServer(true)} disabled={mcpBusy}
+                >Start HTTP MCP</button
+              >
             {/if}
             <button class="btn" onclick={regenerateMcpToken}>Regenerate Token</button>
           </div>
@@ -446,15 +488,24 @@
             <div class="cmd-list">
               <div class="cmd-row">
                 <code>{mcpStatus.claude_mcp_cmd}</code>
-                <button class="btn btn-xs" onclick={() => copyText(mcpStatus!.claude_mcp_cmd, 'Claude MCP command')}>Copy</button>
+                <button
+                  class="btn btn-xs"
+                  onclick={() => copyText(mcpStatus!.claude_mcp_cmd, 'Claude MCP command')}>Copy</button
+                >
               </div>
               <div class="cmd-row">
                 <code>{mcpStatus.agy_mcp_cmd}</code>
-                <button class="btn btn-xs" onclick={() => copyText(mcpStatus!.agy_mcp_cmd, 'Antigravity CLI MCP command')}>Copy</button>
+                <button
+                  class="btn btn-xs"
+                  onclick={() => copyText(mcpStatus!.agy_mcp_cmd, 'Antigravity CLI MCP command')}>Copy</button
+                >
               </div>
               <div class="cmd-row">
                 <code>{mcpStatus.codex_mcp_cmd}</code>
-                <button class="btn btn-xs" onclick={() => copyText(mcpStatus!.codex_mcp_cmd, 'Codex MCP command')}>Copy</button>
+                <button
+                  class="btn btn-xs"
+                  onclick={() => copyText(mcpStatus!.codex_mcp_cmd, 'Codex MCP command')}>Copy</button
+                >
               </div>
             </div>
           </div>
@@ -462,7 +513,10 @@
           <div class="snippet-block">
             <div class="snippet-head">
               <strong>Stdio JSON Config (Claude Desktop / Cursor / Antigravity)</strong>
-              <button class="btn btn-xs" onclick={() => copyText(mcpStatus!.stdio_config_json, 'Stdio MCP config')}>Copy JSON</button>
+              <button
+                class="btn btn-xs"
+                onclick={() => copyText(mcpStatus!.stdio_config_json, 'Stdio MCP config')}>Copy JSON</button
+              >
             </div>
             <pre class="code-box">{mcpStatus.stdio_config_json}</pre>
           </div>
@@ -470,7 +524,10 @@
           <div class="snippet-block">
             <div class="snippet-head">
               <strong>HTTP Client JSON Config</strong>
-              <button class="btn btn-xs" onclick={() => copyText(mcpStatus!.http_config_json, 'HTTP MCP config')}>Copy JSON</button>
+              <button
+                class="btn btn-xs"
+                onclick={() => copyText(mcpStatus!.http_config_json, 'HTTP MCP config')}>Copy JSON</button
+              >
             </div>
             <pre class="code-box">{mcpStatus.http_config_json}</pre>
           </div>
@@ -482,7 +539,10 @@
         <ul class="safety-list">
           <li>Read tools run immediately against local SQLite or Nexus APIs.</li>
           <li>Draft tools save only to local SQLite.</li>
-          <li>All Nexus write tools (<code>propose_*</code>) queue inside <strong>Pending Approvals</strong> and never execute without your click.</li>
+          <li>
+            All Nexus write tools (<code>propose_*</code>) queue inside <strong>Pending Approvals</strong> and never
+            execute without your click.
+          </li>
         </ul>
 
         {#if mcpStatus && mcpStatus.recent_activity.length > 0}
@@ -544,9 +604,7 @@
                       <button class="btn btn-xs btn-primary" onclick={() => (confirmingAction = item)}>
                         Review &amp; Approve
                       </button>
-                      <button class="btn btn-xs" onclick={() => rejectAction(item.id)}>
-                        Reject
-                      </button>
+                      <button class="btn btn-xs" onclick={() => rejectAction(item.id)}> Reject </button>
                     </div>
                   {:else}
                     <span class="page-sub">{item.result_message ?? '-'}</span>
@@ -582,25 +640,18 @@
     flex-direction: column;
     gap: var(--gap);
     height: 100%;
-  }
-  .tab-bar {
-    display: flex;
-    gap: 4px;
-  }
-  .tab-bar button.active {
-    background: var(--accent-soft);
-    border-color: var(--accent);
-    color: var(--accent);
-    font-weight: 600;
+    overflow-wrap: anywhere;
   }
   .chat-layout {
     display: grid;
-    grid-template-columns: 270px 1fr;
+    grid-template-columns: clamp(264px, 24%, 400px) minmax(0, 1fr);
     gap: var(--gap);
     flex: 1;
-    min-height: 460px;
+    min-height: min(360px, 65vh);
   }
   .config-col {
+    min-height: 0;
+    overflow: auto;
     display: flex;
     flex-direction: column;
   }
@@ -640,16 +691,23 @@
     gap: 4px;
     align-items: flex-start;
   }
+  .quick-prompts .btn {
+    max-width: 100%;
+    min-height: calc(var(--ctrl-h) - 4px);
+    height: auto;
+    white-space: normal;
+    text-align: left;
+  }
   .chat-col {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    min-height: 460px;
+    min-height: min(360px, 65vh);
   }
   .chat-log {
     flex: 1;
     overflow-y: auto;
-    max-height: 62vh;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -659,7 +717,10 @@
     border-radius: var(--r-sm);
   }
   .chat-empty {
+    max-width: 440px;
+    margin: auto;
     padding: 24px;
+    line-height: 1.55;
     text-align: center;
     color: var(--text-muted);
     font-size: var(--font-size-sm);
@@ -677,13 +738,14 @@
     border-left: 2px solid var(--info);
   }
   .msg-role {
-    font-size: 10px;
+    font-size: var(--font-size-xs);
     font-weight: 700;
     text-transform: uppercase;
     color: var(--text-muted);
     margin-bottom: 3px;
   }
   .msg-body {
+    max-width: 115ch;
     white-space: pre-wrap;
     font-size: var(--font-size-sm);
   }
@@ -695,7 +757,7 @@
   }
   .tool-pill {
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: var(--font-size-xs);
     padding: 1px 5px;
     border-radius: var(--r-sm);
     background: var(--success-soft);
@@ -714,7 +776,7 @@
   }
   .two-col {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--gap);
   }
   .status-line {
@@ -724,6 +786,7 @@
     font-size: var(--font-size-sm);
   }
   .mcp-controls {
+    flex-wrap: wrap;
     display: flex;
     align-items: flex-end;
     gap: 8px;
@@ -760,7 +823,7 @@
     background: var(--bg-input);
     border: 1px solid var(--border);
     border-radius: var(--r-sm);
-    font-size: 11px;
+    font-size: var(--font-size-xs);
     overflow-x: auto;
   }
   .code-box {
@@ -769,7 +832,7 @@
     background: var(--bg-input);
     border: 1px solid var(--border);
     border-radius: var(--r-sm);
-    font-size: 11px;
+    font-size: var(--font-size-xs);
     overflow-x: auto;
   }
   .safety-list {
@@ -779,7 +842,7 @@
     color: var(--text-muted);
   }
   .status-tag {
-    font-size: 10px;
+    font-size: var(--font-size-xs);
     padding: 1px 5px;
     border-radius: var(--r-sm);
     text-transform: uppercase;
@@ -807,8 +870,7 @@
   .err-text {
     color: var(--danger);
   }
-  @media (max-width: 960px) {
-    .chat-layout,
+  @container workspace (max-width: 860px) {
     .two-col {
       grid-template-columns: 1fr;
     }

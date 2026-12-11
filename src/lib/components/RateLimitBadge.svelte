@@ -72,6 +72,8 @@
   }
   .rl-row {
     display: flex;
+    flex-wrap: wrap;
+    column-gap: 4px;
     justify-content: space-between;
     align-items: center;
   }

@@ -2,6 +2,8 @@
   import { save } from '@tauri-apps/plugin-dialog';
   import { onMount } from 'svelte';
   import { api } from '../lib/api/commands';
+  import Performance from '../lib/components/Performance.svelte';
+  import { dailyGains, type Marker } from '../lib/performance';
   import LineChart from '../lib/components/LineChart.svelte';
   import { appStore } from '../lib/stores/app.svelte';
   import type {
@@ -12,15 +14,30 @@
     StatSnapshot,
   } from '../lib/types/ipc';
 
+  const views = [
+    { id: 'monthly', label: 'Monthly history' },
+    { id: 'daily', label: 'Daily snapshots' },
+    { id: 'compare', label: 'Compare mods' },
+    { id: 'releases', label: 'Releases' },
+  ] as const;
+  const dailyMetrics = {
+    downloads: 'Downloads',
+    gains: 'Daily download gains',
+    unique_downloads: 'Unique downloads',
+    endorsements: 'Endorsements',
+    comment_count: 'Comments',
+  };
+  const requestedMod = appStore.mods.find((m) => m.id === appStore.statsTarget);
+  let view = $state<(typeof views)[number]['id']>(requestedMod ? 'daily' : 'monthly');
+  let markers = $state<Marker[]>([]);
+  let performanceView: Performance;
   let selectedModId = $state<string>(
-    appStore.selectedModId && appStore.activeMods.some((m) => m.id === appStore.selectedModId)
-      ? appStore.selectedModId
-      : 'all',
+    requestedMod?.id ?? appStore.activeMods.find((m) => m.id === appStore.selectedModId)?.id ?? 'all',
   );
-  let chartSource = $state<'monthly' | 'daily'>('monthly');
+  let selectableMods = $derived(appStore.modsForPicker(selectedModId));
   let userPickedSource = $state(false);
   let rangeDays = $state<number | null>(30);
-  let dailyMetric = $state<'downloads' | 'unique_downloads' | 'endorsements' | 'comment_count'>('downloads');
+  let dailyMetric = $state<keyof typeof dailyMetrics>('downloads');
   let monthlyMetric = $state<'totalDownloads' | 'uniqueDownloads'>('totalDownloads');
 
   let snapshots = $state<StatSnapshot[]>([]);
@@ -31,16 +48,20 @@
   let endorsers = $state<ModEndorserItem[]>([]);
   let endorsersCursor = $state<string | null>(null);
   let endorsersHasMore = $state(false);
-  let loadingGraphQl = $state(false);
+  let loadingMonthly = $state(false);
+  let loadingBreakdown = $state(false);
+  let loadingEndorsers = $state(false);
+  let recording = $state(false);
+  let snapshotRequest = 0;
+  let endorserRequest = 0;
+
+  function monthLabel(year: number, month: number) {
+    return `${year}-${String(month).padStart(2, '0')}`;
+  }
 
   let monthsDesc = $derived.by(() => {
     if (!monthly) return [];
     return [...monthly.months].sort((a, b) => b.year - a.year || b.month - a.month);
-  });
-
-  let monthsAsc = $derived.by(() => {
-    if (!monthly) return [];
-    return [...monthly.months].sort((a, b) => a.year - b.year || a.month - b.month);
   });
 
   let sortedBreakdownNodes = $derived.by(() => {
@@ -50,95 +71,88 @@
     );
   });
 
-  let chartPoints = $derived.by(() => {
-    if (chartSource === 'monthly') {
-      return monthsAsc.map((m) => ({
-        label: `${m.year}-${String(m.month).padStart(2, '0')}`,
-        value: m[monthlyMetric],
-      }));
-    }
-    return snapshots.map((s) => ({
-      label: s.snapshot_date,
-      value: s[dailyMetric],
-    }));
-  });
-
-  let chartTitle = $derived(
-    chartSource === 'monthly'
-      ? 'Monthly Downloads Trend (Nexus History)'
-      : 'Daily Snapshot Trend (Local SQLite)',
+  let monthlyPoints = $derived(
+    [...monthsDesc].reverse().map((m) => ({
+      label: monthLabel(m.year, m.month),
+      value: m[monthlyMetric],
+    })),
   );
-
-  let chartNote = $derived.by(() => {
-    if (chartSource === 'daily' && snapshots.length === 1) {
-      return '1 daily snapshot recorded so far. Each day you sync adds a new point.';
-    }
-    if (chartSource === 'monthly' && selectedModId !== 'all') {
-      return 'Monthly history covers all your Nexus mods combined.';
-    }
-    return '';
+  let dailyPoints = $derived.by(() => {
+    const metric = dailyMetric;
+    if (metric === 'gains') return dailyGains(snapshots);
+    return snapshots.map((s) => ({ label: s.snapshot_date, value: s[metric] }));
   });
 
   async function loadSnapshots() {
+    const request = ++snapshotRequest;
     try {
-      const target = selectedModId === 'all' ? null : selectedModId;
-      snapshots = await api.getModStatHistory(target, rangeDays);
-      if (!userPickedSource && snapshots.length >= 2) {
-        chartSource = 'daily';
-      }
+      const result = await api.getModStatHistory(selectedModId === 'all' ? null : selectedModId, rangeDays);
+      if (request !== snapshotRequest) return;
+      snapshots = result;
     } catch (e) {
-      appStore.setError(e);
+      if (request === snapshotRequest) {
+        snapshots = [];
+        appStore.setError(e);
+      }
     }
   }
 
   async function loadMonthlyAndDp() {
-    loadingGraphQl = true;
+    loadingMonthly = true;
     try {
       const data = await api.getMonthlyAnalytics(1, 24);
       monthly = data;
+      const month =
+        monthsDesc.find((m) => m.year === selectedMonth?.year && m.month === selectedMonth.month) ??
+        monthsDesc[0];
+      if (month) void selectMonth(month.year, month.month);
+      else {
+        selectedMonth = null;
+        breakdown = null;
+        loadingBreakdown = false;
+      }
       dpEntries = data.dpOptedIn ? await api.getDonationPoints() : [];
-      const sortedDesc = [...data.months].sort((a, b) => b.year - a.year || b.month - a.month);
-      if (sortedDesc.length > 0) {
-        await selectMonth(sortedDesc[0].year, sortedDesc[0].month);
-      }
-      if (!userPickedSource && snapshots.length < 2 && data.months.length >= 2) {
-        chartSource = 'monthly';
-      }
       await appStore.refreshRateLimits();
     } catch (e) {
       appStore.setError(e);
     } finally {
-      loadingGraphQl = false;
+      loadingMonthly = false;
     }
   }
 
   async function selectMonth(year: number, month: number) {
     selectedMonth = { year, month };
+    const selection = selectedMonth;
+    loadingBreakdown = true;
+    breakdown = null;
     try {
-      breakdown = await api.getMonthlyModBreakdown(year, month);
+      const result = await api.getMonthlyModBreakdown(year, month);
+      if (selection === selectedMonth) breakdown = result;
     } catch (e) {
-      appStore.setError(e);
+      if (selection === selectedMonth) appStore.setError(e);
+    } finally {
+      if (selection === selectedMonth) loadingBreakdown = false;
     }
   }
 
   async function loadEndorsers(reset = true) {
-    if (selectedModId === 'all') {
+    const request = ++endorserRequest;
+    loadingEndorsers = true;
+    if (reset) {
       endorsers = [];
       endorsersCursor = null;
       endorsersHasMore = false;
-      return;
     }
     try {
-      const page = await api.getModEndorsers(
-        selectedModId,
-        50,
-        reset ? null : endorsersCursor,
-      );
+      const page = await api.getModEndorsers(selectedModId, 50, reset ? null : endorsersCursor);
+      if (request !== endorserRequest) return;
       endorsers = reset ? page.items : [...endorsers, ...page.items];
       endorsersCursor = page.endCursor;
       endorsersHasMore = page.hasNextPage;
     } catch (e) {
-      appStore.setError(e);
+      if (request === endorserRequest) appStore.setError(e);
+    } finally {
+      if (request === endorserRequest) loadingEndorsers = false;
     }
   }
 
@@ -158,324 +172,420 @@
   }
 
   async function handleSnapshotNow() {
+    recording = true;
     try {
       await api.recordDailySnapshot();
-      await loadSnapshots();
+      await Promise.all([loadSnapshots(), performanceView?.refresh()]);
       appStore.pushToast('success', 'Recorded daily snapshot.');
     } catch (e) {
       appStore.setError(e);
+    } finally {
+      recording = false;
     }
   }
 
+  let endorsersFor = $state('');
+  $effect(() => {
+    if (view === 'daily' && selectedModId !== 'all' && selectedModId !== endorsersFor) {
+      endorsersFor = selectedModId;
+      void loadEndorsers();
+    }
+  });
+
   onMount(() => {
-    void loadSnapshots();
-    void loadMonthlyAndDp();
-    if (selectedModId !== 'all') {
-      void loadEndorsers(true);
+    appStore.statsTarget = null;
+    const history = loadSnapshots();
+    if (!requestedMod) {
+      void Promise.all([history, loadMonthlyAndDp()]).then(() => {
+        if (!userPickedSource && !monthsDesc.length && snapshots.length >= 2) view = 'daily';
+      });
     }
   });
 </script>
 
-<section class="page">
-  <header class="page-header">
-    <div>
-      <h1>Stats History &amp; Analytics</h1>
-      <p class="page-sub">Monthly Nexus history, daily SQLite snapshots, Donation Points, and endorsers.</p>
-    </div>
-    <div class="head-actions">
-      <button class="btn" onclick={handleSnapshotNow}>Record Snapshot</button>
-      <button class="btn" onclick={handleExportCsv}>Export CSV</button>
-    </div>
+<section
+  class="work-page analytics"
+  class:monthly-layout={view === 'monthly' && monthsDesc.length > 0}
+  class:daily-layout={view === 'daily'}
+>
+  <header class="page-heading">
+    <h1>Stats &amp; Analytics</h1>
+    {#if view === 'monthly'}
+      <button class="btn" onclick={loadMonthlyAndDp} disabled={loadingMonthly}>
+        {loadingMonthly ? 'Refreshing...' : 'Refresh Nexus data'}
+      </button>
+    {:else}
+      <label class="mod-filter">
+        Mod
+        <select
+          class="select"
+          title={selectableMods.find((m) => m.id === selectedModId)?.name}
+          value={selectedModId}
+          onchange={(event) => {
+            selectedModId = event.currentTarget.value;
+            void loadSnapshots();
+          }}
+        >
+          <option value="all">All mods</option>
+          {#each selectableMods as m}
+            <option value={m.id}>{m.name} ({m.game_domain})</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
   </header>
 
-  <div class="controls-bar">
-    <div class="pill-group">
+  <nav class="section-tabs" aria-label="Analytics views">
+    {#each views as item}
       <button
-        class="btn btn-xs"
-        class:active={chartSource === 'monthly'}
+        aria-pressed={view === item.id}
         onclick={() => {
           userPickedSource = true;
-          chartSource = 'monthly';
-        }}
+          view = item.id;
+          if (view === 'monthly' && !monthly && !loadingMonthly) void loadMonthlyAndDp();
+        }}>{item.label}</button
       >
-        Monthly History
-      </button>
-      <button
-        class="btn btn-xs"
-        class:active={chartSource === 'daily'}
-        onclick={() => {
-          userPickedSource = true;
-          chartSource = 'daily';
-        }}
+    {/each}
+  </nav>
+
+  {#if view === 'monthly'}
+    {#if monthly}
+      <dl class="panel kpi-row tnum">
+        <div>
+          <dt>Unique downloads</dt>
+          <dd>{monthly.uniqueModDownloads.toLocaleString()}</dd>
+        </div>
+        <div>
+          <dt>Kudos</dt>
+          <dd>{monthly.kudos.toLocaleString()}</dd>
+        </div>
+        <div>
+          <dt>Posts</dt>
+          <dd>{monthly.posts.toLocaleString()}</dd>
+        </div>
+        <div>
+          <dt>Donation Points</dt>
+          <dd>{monthly.dpOptedIn ? 'Opted in' : 'Opted out'}</dd>
+        </div>
+      </dl>
+      <LineChart
+        title="Monthly trend"
+        points={monthlyPoints}
+        note="All mods on your Nexus account"
+        valueLabel={monthlyMetric === 'totalDownloads' ? 'downloads' : 'unique downloads'}
       >
-        Daily Snapshots ({snapshots.length})
-      </button>
+        <select class="select" aria-label="Monthly chart metric" bind:value={monthlyMetric}>
+          <option value="totalDownloads">Total downloads</option>
+          <option value="uniqueDownloads">Unique downloads</option>
+        </select>
+      </LineChart>
+
+      {#if monthsDesc.length}
+        <div class="monthly-tables">
+          <section class="panel stack">
+            <h2>Downloads by month</h2>
+            <div class="table-wrap">
+              <table class="data-table tnum">
+                <thead>
+                  <tr><th>Month</th><th class="num">Downloads</th><th class="num">Unique</th></tr>
+                </thead>
+                <tbody>
+                  {#each monthsDesc as row}
+                    {@const active = selectedMonth?.year === row.year && selectedMonth.month === row.month}
+                    <tr class="month" class:active>
+                      <td
+                        ><button aria-pressed={active} onclick={() => selectMonth(row.year, row.month)}
+                          >{monthLabel(row.year, row.month)}</button
+                        ></td
+                      >
+                      <td class="num">{row.totalDownloads.toLocaleString()}</td>
+                      <td class="num">{row.uniqueDownloads.toLocaleString()}</td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="panel stack" aria-busy={loadingBreakdown}>
+            <h2>
+              Downloads by mod
+              {#if selectedMonth}
+                <span class="dim"> · {monthLabel(selectedMonth.year, selectedMonth.month)}</span>
+              {/if}
+            </h2>
+            {#if loadingBreakdown}
+              <p class="dim">Loading mods...</p>
+            {:else if sortedBreakdownNodes.length}
+              <div class="table-wrap">
+                <table class="data-table tnum">
+                  <thead>
+                    <tr><th>Mod</th><th class="num">Downloads</th><th class="num">Unique</th></tr>
+                  </thead>
+                  <tbody>
+                    {#each sortedBreakdownNodes as node}
+                      <tr>
+                        <td>{node.modName}</td>
+                        <td class="num">{node.totalDownloads.toLocaleString()}</td>
+                        <td class="num">{node.uniqueDownloads.toLocaleString()}</td>
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
+            {:else}
+              <p class="dim">No mod data for this month. Select another month to see its downloads.</p>
+            {/if}
+          </section>
+        </div>
+      {/if}
+
+      <details class="panel">
+        <summary>Donation Points history</summary>
+        {#if !monthly.dpOptedIn}
+          <p class="dim">Your Nexus account is not opted into Donation Points.</p>
+        {:else if dpEntries.length === 0}
+          <p class="dim">
+            {loadingMonthly ? 'Loading Donation Points...' : 'No Donation Points entries available.'}
+          </p>
+        {:else}
+          <div class="table-wrap">
+            <table class="data-table tnum">
+              <thead>
+                <tr><th>Month</th><th>Type</th><th class="num">Value</th><th class="num">Mod value</th></tr>
+              </thead>
+              <tbody>
+                {#each dpEntries as entry}
+                  <tr>
+                    <td>{monthLabel(entry.year, entry.month)}</td>
+                    <td>{entry.reportType}</td>
+                    <td class="num">{entry.value ?? '-'}</td>
+                    <td class="num">{entry.modValue ?? '-'}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/if}
+      </details>
+    {:else}
+      <p class="dim">
+        {loadingMonthly ? 'Loading Nexus history...' : 'Nexus history is unavailable. Try refreshing.'}
+      </p>
+    {/if}
+  {:else if view === 'daily'}
+    <div class="flow controls">
+      <div class="flow">
+        <select class="select" aria-label="Daily chart metric" bind:value={dailyMetric}>
+          {#each Object.entries(dailyMetrics) as [key, label]}
+            <option value={key}>{label}</option>
+          {/each}
+        </select>
+        <select
+          class="select"
+          aria-label="Snapshot range"
+          value={rangeDays ?? 'all'}
+          onchange={(event) => {
+            rangeDays = event.currentTarget.value === 'all' ? null : Number(event.currentTarget.value);
+            void loadSnapshots();
+          }}
+        >
+          {#each [7, 30, 90] as days}
+            <option value={days}>Last {days} days</option>
+          {/each}
+          <option value="all">All time</option>
+        </select>
+      </div>
+      <div class="flow">
+        <button
+          class="btn"
+          title="Record today's snapshot for all mods"
+          disabled={recording}
+          onclick={handleSnapshotNow}
+        >
+          {recording ? 'Recording...' : 'Record snapshot'}
+        </button>
+        <button class="btn" title="Export all snapshots for this selection" onclick={handleExportCsv}
+          >Export CSV</button
+        >
+      </div>
     </div>
 
-    <select
-      class="select"
-      bind:value={selectedModId}
-      onchange={() => {
-        void loadSnapshots();
-        void loadEndorsers(true);
-      }}
-    >
-      <option value="all">All Mods (Aggregate)</option>
-      {#each appStore.activeMods as m}
-        <option value={m.id}>{m.name} ({m.game_domain})</option>
-      {/each}
-    </select>
+    <LineChart
+      title={dailyMetrics[dailyMetric]}
+      markers={markers.filter((m) => selectedModId === 'all' || m.mod === selectedModId)}
+      points={dailyPoints}
+      note={dailyMetric === 'gains'
+        ? 'Daily gains require snapshots on consecutive UTC days.'
+        : snapshots.length === 1
+          ? 'One snapshot so far. Sync on another day to see the trend.'
+          : `${snapshots.length} daily snapshots`}
+      valueLabel={dailyMetric === 'gains' ? 'downloads' : dailyMetrics[dailyMetric].toLowerCase()}
+    />
 
-    {#if chartSource === 'monthly'}
-      <div class="pill-group">
-        <button class="btn btn-xs" class:active={monthlyMetric === 'totalDownloads'} onclick={() => (monthlyMetric = 'totalDownloads')}>Downloads</button>
-        <button class="btn btn-xs" class:active={monthlyMetric === 'uniqueDownloads'} onclick={() => (monthlyMetric = 'uniqueDownloads')}>Unique</button>
-      </div>
-    {:else}
-      <div class="pill-group">
-        <button class="btn btn-xs" class:active={rangeDays === 7} onclick={() => { rangeDays = 7; void loadSnapshots(); }}>7d</button>
-        <button class="btn btn-xs" class:active={rangeDays === 30} onclick={() => { rangeDays = 30; void loadSnapshots(); }}>30d</button>
-        <button class="btn btn-xs" class:active={rangeDays === 90} onclick={() => { rangeDays = 90; void loadSnapshots(); }}>90d</button>
-        <button class="btn btn-xs" class:active={rangeDays === null} onclick={() => { rangeDays = null; void loadSnapshots(); }}>All</button>
-      </div>
-
-      <div class="pill-group">
-        <button class="btn btn-xs" class:active={dailyMetric === 'downloads'} onclick={() => (dailyMetric = 'downloads')}>Downloads</button>
-        <button class="btn btn-xs" class:active={dailyMetric === 'unique_downloads'} onclick={() => (dailyMetric = 'unique_downloads')}>Unique</button>
-        <button class="btn btn-xs" class:active={dailyMetric === 'endorsements'} onclick={() => (dailyMetric = 'endorsements')}>Endorsements</button>
-        <button class="btn btn-xs" class:active={dailyMetric === 'comment_count'} onclick={() => (dailyMetric = 'comment_count')}>Comments</button>
-      </div>
-    {/if}
-  </div>
-
-  <LineChart
-    title={chartTitle}
-    points={chartPoints}
-    note={chartNote}
-    valueLabel={chartSource === 'monthly'
-      ? monthlyMetric === 'totalDownloads'
-        ? 'downloads'
-        : 'unique'
-      : dailyMetric.replace('_', ' ')}
-  />
-
-  <div class="two-col">
-    <section class="panel">
-      <div class="panel-head">
-        <h2 class="panel-title">Monthly Analytics (GraphQL)</h2>
-        <button class="btn btn-xs" onclick={loadMonthlyAndDp} disabled={loadingGraphQl}>
-          {loadingGraphQl ? 'Loading...' : 'Refresh'}
-        </button>
-      </div>
-
-      {#if monthly}
-        <div class="kpi-row tnum">
-          <div><span>Unique DL</span><strong>{monthly.uniqueModDownloads.toLocaleString()}</strong></div>
-          <div><span>Kudos</span><strong>{monthly.kudos.toLocaleString()}</strong></div>
-          <div><span>Posts</span><strong>{monthly.posts.toLocaleString()}</strong></div>
-          <div><span>DP Opt-In</span><strong>{monthly.dpOptedIn ? 'Yes' : 'No'}</strong></div>
-        </div>
-
-        <table class="data-table tnum">
-          <thead>
-            <tr>
-              <th>Month</th>
-              <th class="num">Downloads</th>
-              <th class="num">Unique</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each monthsDesc as row}
-              <tr
-                class="click-row"
-                class:selected-row={selectedMonth?.year === row.year && selectedMonth?.month === row.month}
-                onclick={() => selectMonth(row.year, row.month)}
-              >
-                <td>{row.year}-{String(row.month).padStart(2, '0')}</td>
-                <td class="num">{row.totalDownloads.toLocaleString()}</td>
-                <td class="num">{row.uniqueDownloads.toLocaleString()}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      {/if}
-    </section>
-
-    <section class="panel">
-      <h2 class="panel-title">
-        Month Breakdown
-        {#if selectedMonth}
-          ({selectedMonth.year}-{String(selectedMonth.month).padStart(2, '0')})
-        {/if}
-      </h2>
-      {#if sortedBreakdownNodes.length > 0}
-        <table class="data-table tnum">
-          <thead>
-            <tr>
-              <th>Mod</th>
-              <th class="num">Downloads</th>
-              <th class="num">Unique</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each sortedBreakdownNodes as node}
-              <tr>
-                <td>{node.modName}</td>
-                <td class="num">{node.totalDownloads.toLocaleString()}</td>
-                <td class="num">{node.uniqueDownloads.toLocaleString()}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      {:else}
-        <p class="page-sub">Select a month on the left to inspect per-mod downloads.</p>
-      {/if}
-    </section>
-  </div>
-
-  <div class="two-col">
-    <section class="panel">
-      <h2 class="panel-title">Donation Points Summary</h2>
-      {#if monthly && !monthly.dpOptedIn}
-        <p class="page-sub">Your Nexus account is not opted into Donation Points.</p>
-      {:else if dpEntries.length === 0}
-        <p class="page-sub">No Donation Points entries returned.</p>
-      {:else}
-        <table class="data-table tnum">
-          <thead>
-            <tr>
-              <th>Month</th>
-              <th>Type</th>
-              <th class="num">Value</th>
-              <th class="num">Mod Value</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each dpEntries as entry}
-              <tr>
-                <td>{entry.year}-{String(entry.month).padStart(2, '0')}</td>
-                <td>{entry.reportType}</td>
-                <td class="num">{entry.value ?? '-'}</td>
-                <td class="num">{entry.modValue ?? '-'}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      {/if}
-    </section>
-
-    <section class="panel">
-      <div class="panel-head">
-        <h2 class="panel-title">Recent Endorsers</h2>
+    <section class="panel stack">
+      <div class="flow controls">
+        <h2>Recent endorsers</h2>
         {#if selectedModId !== 'all'}
-          <button class="btn btn-xs" onclick={() => loadEndorsers(true)}>Reload</button>
+          <button class="btn" disabled={loadingEndorsers} onclick={() => loadEndorsers()}>Reload</button>
         {/if}
       </div>
       {#if selectedModId === 'all'}
-        <p class="page-sub">Select a specific mod above to view its endorsers.</p>
-      {:else if endorsers.length === 0}
-        <p class="page-sub">No endorsers loaded for this mod.</p>
+        <p class="dim">Choose a mod to see who endorsed it.</p>
+      {:else if !endorsers.length}
+        <p class="dim">{loadingEndorsers ? 'Loading endorsers...' : 'No endorsers found for this mod.'}</p>
       {:else}
-        <table class="data-table tnum">
-          <thead>
-            <tr>
-              <th>Member</th>
-              <th>Endorsed At</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each endorsers as item}
-              <tr>
-                <td>{item.name} (#{item.memberId})</td>
-                <td>{new Date(item.endorsedAt).toLocaleString()}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
+        <div class="table-wrap endorsers">
+          <table class="data-table tnum">
+            <thead>
+              <tr><th>Member</th><th class="num">Endorsed</th></tr>
+            </thead>
+            <tbody>
+              {#each endorsers as item}
+                <tr>
+                  <td>{item.name} <span class="dim">#{item.memberId}</span></td>
+                  <td class="num">{new Date(item.endorsedAt).toLocaleString()}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
         {#if endorsersHasMore}
-          <button class="btn btn-xs load-more" onclick={() => loadEndorsers(false)}>
-            Load More Endorsers
+          <button class="btn more" disabled={loadingEndorsers} onclick={() => loadEndorsers(false)}>
+            {loadingEndorsers ? 'Loading...' : 'Load more endorsers'}
           </button>
         {/if}
       {/if}
     </section>
-  </div>
+  {/if}
+
+  <Performance bind:this={performanceView} {view} selected={selectedModId} bind:markers />
 </section>
 
 <style>
-  .page {
-    display: flex;
-    flex-direction: column;
-    gap: var(--gap);
+  .analytics {
+    container-type: inline-size;
   }
-  .head-actions,
-  .controls-bar {
+  .mod-filter {
     display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
+    gap: 12px;
     align-items: center;
+    width: min(100%, 440px);
+    min-width: 0;
+    color: var(--text-muted);
   }
-  .pill-group {
-    display: flex;
-    gap: 2px;
+  .mod-filter select {
+    flex: 1;
+    min-width: 0;
+    color: var(--text);
   }
-  .pill-group button.active {
-    background: var(--accent-soft);
-    border-color: var(--accent);
-    color: var(--accent);
-    font-weight: 600;
-  }
-  .two-col {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--gap);
-  }
-  .panel-head {
-    display: flex;
+  .controls {
     justify-content: space-between;
-    align-items: center;
-    margin-bottom: 6px;
-  }
-  .panel-head .panel-title {
-    margin: 0;
   }
   .kpi-row {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 4px;
-    margin-bottom: 8px;
+    gap: 10px;
+    margin: 0;
   }
-  .kpi-row div {
-    background: var(--bg-input);
-    border: 1px solid var(--border);
-    border-radius: var(--r-sm);
-    padding: 4px 6px;
-    display: flex;
-    flex-direction: column;
-  }
-  .kpi-row span {
-    font-size: 9.5px;
+  .kpi-row dt {
+    font-size: var(--font-size-sm);
     color: var(--text-muted);
-    text-transform: uppercase;
   }
-  .kpi-row strong {
-    font-size: var(--font-size);
+  .kpi-row dd {
+    margin: 2px 0 0;
+    font-size: var(--font-size-h1);
+    font-weight: 600;
+    overflow-wrap: anywhere;
   }
-  .num {
+  .monthly-tables {
+    display: grid;
+    grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr);
+    gap: 12px;
+    align-items: start;
+  }
+  .table-wrap {
+    max-height: clamp(200px, 32vh, 360px);
+    overflow: auto;
+  }
+  .endorsers {
+    max-height: 42vh;
+  }
+  .data-table th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    font-size: var(--font-size-sm);
+    text-transform: none;
+    letter-spacing: normal;
+  }
+  .data-table td {
+    overflow-wrap: anywhere;
+    padding-block: 7px;
+  }
+  .data-table .num {
     text-align: right;
+    white-space: nowrap;
   }
-  .click-row {
+  .month {
+    position: relative;
+  }
+  .month button {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--accent);
     cursor: pointer;
+    white-space: nowrap;
   }
-  .selected-row {
+  .month button::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  .month.active,
+  .month.active:hover {
     background: var(--accent-soft);
+    box-shadow: inset 3px 0 var(--accent);
   }
-  .load-more {
-    margin-top: 8px;
+  .more {
+    align-self: center;
   }
-  @media (max-width: 960px) {
-    .two-col {
-      grid-template-columns: 1fr;
+  @container workspace (min-width: max(1440px, 90rem)) {
+    .monthly-layout,
+    .daily-layout {
+      display: grid;
+      align-items: start;
+    }
+    .analytics > :is(header, nav, .controls) {
+      grid-column: 1 / -1;
+    }
+    .monthly-layout {
+      grid-template-columns: minmax(0, 1.1fr) minmax(690px, 1fr);
+      grid-template-rows: auto auto max-content max-content 1fr;
+    }
+    .monthly-tables {
+      grid-column: 2;
+      grid-row: 3 / span 3;
+    }
+    .monthly-tables .table-wrap {
+      max-height: 60vh;
+    }
+    .daily-layout {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    }
+    .mod-filter {
+      width: min(38%, 700px);
+    }
+  }
+  @container (max-width: max(675px, 43rem)) {
+    .monthly-tables {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @container (max-width: max(500px, 36rem)) {
+    .kpi-row {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 </style>

@@ -1,5 +1,7 @@
+pub mod activity;
 pub mod ai_repo;
 pub mod audit_repo;
+pub mod backup;
 pub mod bugs_repo;
 pub mod editor_repo;
 pub mod mods_repo;
@@ -88,6 +90,19 @@ impl Database {
                 "INSERT INTO schema_migrations (version, applied_at) VALUES (3, ?1)",
                 [chrono::Utc::now().to_rfc3339()],
             )?;
+        }
+        if !conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=4)",
+            [],
+            |r| r.get::<_, bool>(0),
+        )? {
+            let tx = conn.unchecked_transaction()?;
+            tx.execute_batch(include_str!("../../migrations/0004_author.sql"))?;
+            tx.execute(
+                "INSERT INTO schema_migrations VALUES(4, ?1)",
+                [chrono::Utc::now().to_rfc3339()],
+            )?;
+            tx.commit()?;
         }
         Ok(())
     }

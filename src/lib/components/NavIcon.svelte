@@ -1,6 +1,8 @@
 <script lang="ts">
   export type NavIconName =
     | 'dashboard'
+    | 'activity'
+    | 'projects'
     | 'stats'
     | 'bugs'
     | 'editor'
@@ -36,6 +38,10 @@
     <rect x="9" y="2" width="5" height="5" />
     <rect x="2" y="9" width="5" height="5" />
     <rect x="9" y="9" width="5" height="5" />
+  {:else if name === 'activity'}
+    <path d="M2 12H14L12.5 10V6a4.5 4.5 0 0 0-9 0v4zM7 14h2"/>
+  {:else if name === 'projects'}
+    <path d="M1 3h5l2 2h7v8H1zM1 7h14"/>
   {:else if name === 'stats'}
     <path d="M2 13.5H14" />
     <path d="M3.5 11V8" />

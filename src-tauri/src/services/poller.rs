@@ -24,10 +24,21 @@ pub async fn sync_mods_and_snapshots(
     current_user: Option<&ValidatedUser>,
 ) -> Result<SyncEventPayload, AppError> {
     let team_mods = nexus.get_team_mods().await?;
-    let alerts = db.upsert_team_mods(&team_mods)?;
+    let alerts = db.sync_portfolio(current_user.map_or(0, |u| u.user_id), &team_mods)?;
     db.record_daily_snapshots(&team_mods)?;
 
     if let Some(user) = current_user {
+        if team_mods.iter().any(|m| m.bug_tracker_enabled()) {
+            let since = db.bug_watermark(user.user_id)?;
+            let query = crate::nexus::v3_bugs::BugListQuery {
+                sort: Some("last_activity".into()),
+                ..Default::default()
+            };
+            match nexus.bug_pages(query, since.as_deref()).await {
+                Ok(bugs) => db.index_bugs(user.user_id, &bugs, true)?,
+                Err(err) => tracing::warn!("Bug activity sync deferred: {err}"),
+            }
+        }
         if let Ok(summaries) = nexus.get_uploader_mod_summaries(user.user_id).await {
             for item in summaries {
                 let _ = db.update_mod_summary_and_version(
@@ -53,6 +64,32 @@ pub fn spawn_background_poller(
     auth: Arc<dyn AuthProvider>,
     user_state: Arc<tokio::sync::RwLock<Option<ValidatedUser>>>,
 ) {
+    let timer_app = app.clone();
+    let timer_db = db.clone();
+    let timer_user = user_state.clone();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            if let Some(user) = timer_user.read().await.clone() {
+                if timer_db.due_reminders(user.user_id).unwrap_or_default() > 0 {
+                    let _ = timer_app.emit("activity-changed", ());
+                }
+                let enabled = timer_db
+                    .get_settings()
+                    .is_ok_and(|s| s.desktop_notifications);
+                if let Ok(Some(message)) =
+                    timer_db.notifications(user.user_id, enabled, chrono::Local::now())
+                {
+                    let _ = timer_app
+                        .notification()
+                        .builder()
+                        .title("ModDeck")
+                        .body(message)
+                        .show();
+                }
+            }
+            sleep(Duration::from_secs(30)).await;
+        }
+    });
     tauri::async_runtime::spawn(async move {
         loop {
             let settings = db.get_settings().unwrap_or_default();
@@ -67,33 +104,6 @@ pub fn spawn_background_poller(
             let user_opt = user_state.read().await.clone();
             match sync_mods_and_snapshots(&nexus, &db, user_opt.as_ref()).await {
                 Ok(payload) => {
-                    if latest_settings.desktop_notifications
-                        && !payload.new_comment_alerts.is_empty()
-                    {
-                        let total_new: u64 = payload
-                            .new_comment_alerts
-                            .iter()
-                            .map(|a| a.new_comments)
-                            .sum();
-                        let summary_text = if payload.new_comment_alerts.len() == 1 {
-                            let first = &payload.new_comment_alerts[0];
-                            format!(
-                                "{} has {} new comment(s).",
-                                first.mod_name, first.new_comments
-                            )
-                        } else {
-                            format!(
-                                "{total_new} new comment(s) across {} mods.",
-                                payload.new_comment_alerts.len()
-                            )
-                        };
-                        let _ = app
-                            .notification()
-                            .builder()
-                            .title("ModDeck: New Nexus comments")
-                            .body(summary_text)
-                            .show();
-                    }
                     let _ = app.emit("mods-synced", &payload);
                 }
                 Err(err) => {

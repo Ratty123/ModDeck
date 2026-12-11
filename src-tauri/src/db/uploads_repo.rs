@@ -1,4 +1,4 @@
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::db::Database;
@@ -41,9 +41,58 @@ pub struct NewUploadHistory {
     pub error_message: Option<String>,
 }
 
+#[derive(Debug)]
+pub struct Checkpoint {
+    pub upload_id: String,
+    pub md5: String,
+    pub phase: String,
+    pub created_id: Option<String>,
+}
 impl Database {
+    pub fn checkpoint(&self, author: u64, key: &str) -> Result<Option<Checkpoint>, AppError> {
+        Ok(self.lock()?.query_row("SELECT upload_id,md5,phase,created_id FROM release_steps WHERE author=? AND step_id=?",params![author,key],|r|Ok(Checkpoint{upload_id:r.get(0)?,md5:r.get(1)?,phase:r.get(2)?,created_id:r.get(3)?})).optional()?)
+    }
+
+    pub fn track_upload(
+        &self,
+        author: u64,
+        key: &str,
+        upload: &str,
+        md5: &str,
+        phase: &str,
+        created: Option<&str>,
+    ) -> Result<(), AppError> {
+        self.lock()?.execute(
+            "INSERT OR REPLACE INTO release_steps VALUES(?,?,?,?,?,?)",
+            params![author, key, upload, md5, phase, created],
+        )?;
+        Ok(())
+    }
+
+    pub fn mark_changelog(&self, mod_id: &str, ids: Vec<String>) -> Result<(), AppError> {
+        let mut conn = self.lock()?;
+        let tx = conn.transaction()?;
+        for id in ids {
+            tx.execute("UPDATE upload_history SET changelog_posted=1, status='published',error_message=NULL WHERE mod_id=? AND upload_id=?",params![mod_id,id])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn record_upload_history(&self, entry: NewUploadHistory) -> Result<i64, AppError> {
         let conn = self.lock()?;
+        if let Some(upload) = &entry.upload_id {
+            if let Some(id) = conn
+                .query_row(
+                    "SELECT id FROM upload_history WHERE upload_id=?",
+                    [upload],
+                    |r| r.get(0),
+                )
+                .optional()?
+            {
+                return Ok(id);
+            }
+        }
         let now = chrono::Utc::now().to_rfc3339();
         conn.execute(
             "INSERT INTO upload_history (

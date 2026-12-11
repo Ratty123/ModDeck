@@ -96,7 +96,7 @@
     padding: 16px;
   }
   .signin-card {
-    width: min(456px, 100%);
+    width: min(35rem, 100%);
     padding: 16px;
     background: var(--bg-elevated);
   }
@@ -114,7 +114,7 @@
   }
   h1 {
     margin: 0;
-    font-size: 15px;
+    font-size: var(--font-size-h2);
     font-weight: 600;
     color: var(--text);
     line-height: 1.2;
@@ -135,6 +135,7 @@
   }
   .actions {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 8px;

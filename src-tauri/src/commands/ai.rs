@@ -37,6 +37,7 @@ pub async fn ai_detect_clis() -> Result<Vec<DetectedCli>, String> {
 pub async fn ai_chat_send(
     app: AppHandle,
     messages: Vec<ChatTurn>,
+    draft_only: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<AiChatResponse, String> {
     let settings = state.db.get_settings().map_err(String::from)?;
@@ -49,6 +50,7 @@ pub async fn ai_chat_send(
             &settings.ai_cli_path,
             &settings.ai_model,
             messages,
+            draft_only.unwrap_or(false),
         )
         .await
         .map_err(String::from)?
@@ -65,6 +67,7 @@ pub async fn ai_chat_send(
             &settings.ai_model,
             api_key,
             messages,
+            draft_only.unwrap_or(false),
         )
         .await
         .map_err(String::from)?

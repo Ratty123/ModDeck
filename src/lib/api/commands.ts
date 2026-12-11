@@ -1,6 +1,11 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type {
+  Activity,
+  ArchiveItem,
+  FileVersion,
+  Changelog,
+  TextBase,
   AiChatResponse,
   AppSettings,
   ArchiveProbeResult,
@@ -62,8 +67,7 @@ export function parseUiError(err: unknown): UiError {
 
 export const api = {
   // Auth
-  signInWithApiKey: (apiKey: string) =>
-    invoke<AuthStatus>('sign_in_with_api_key', { apiKey }),
+  signInWithApiKey: (apiKey: string) => invoke<AuthStatus>('sign_in_with_api_key', { apiKey }),
   tryRestoreSession: () => invoke<AuthStatus>('try_restore_session'),
   getAuthStatus: () => invoke<AuthStatus>('get_auth_status'),
   signOut: () => invoke<void>('sign_out'),
@@ -71,21 +75,14 @@ export const api = {
   // Dashboard
   syncMods: () => invoke<SyncEventPayload>('sync_mods'),
   getDashboardMods: () => invoke<DashboardMod[]>('get_dashboard_mods'),
-  updateModPref: (
-    modId: string,
-    prefs: { pinned?: boolean; hidden?: boolean; sortOrder?: number },
-  ) =>
+  updateModPref: (modId: string, prefs: { pinned?: boolean; hidden?: boolean; sortOrder?: number }) =>
     invoke<DashboardMod[]>('update_mod_pref', {
       modId,
       pinned: prefs.pinned ?? null,
       hidden: prefs.hidden ?? null,
       sortOrder: prefs.sortOrder ?? null,
     }),
-  openModPage: (
-    gameDomain: string,
-    gameScopedId: string,
-    section?: 'page' | 'edit' | 'permissions',
-  ) =>
+  openModPage: (gameDomain: string, gameScopedId: string, section?: 'page' | 'edit' | 'permissions') =>
     invoke<void>('open_mod_page', {
       gameDomain,
       gameScopedId,
@@ -107,8 +104,8 @@ export const api = {
     invoke<string>('export_stats_csv', { modId, targetPath }),
 
   // Bugs
-  listBugs: (query: BugListQuery, unreadOnly = false) =>
-    invoke<BugInboxResponse>('list_bugs', { query, unreadOnly }),
+  listBugs: (query: BugListQuery, unreadOnly = false, searchReplies = false) =>
+    invoke<BugInboxResponse>('list_bugs', { query, unreadOnly, searchReplies }),
   getBugDetail: (bugId: string) => invoke<ModBugWithReplies>('get_bug_detail', { bugId }),
   updateBug: (params: {
     bugId: string;
@@ -140,85 +137,90 @@ export const api = {
       gameDomain: gameDomain ?? null,
       gameScopedId: gameScopedId ?? null,
     }),
-  saveDraft: (modId: string, summary: string | null, description: string | null) =>
-    invoke<DescriptionDraft>('save_draft', { modId, summary, description }),
+  saveDraft: (modId: string, summary: string | null, description: string | null, base: TextBase) =>
+    invoke<DescriptionDraft>('save_draft', { modId, summary, description, base }),
   discardDraft: (modId: string) => invoke<void>('discard_draft', { modId }),
   publishModText: (
     modId: string,
     summary: string | null,
     description: string | null,
+    expected: TextBase,
     changeNote?: string,
+    draftTimestamp?: string,
   ) =>
     invoke<DescriptionHistoryEntry>('publish_mod_text', {
       modId,
       summary,
       description,
       changeNote: changeNote ?? null,
+      expected,
+      draftTimestamp: draftTimestamp ?? null,
     }),
-  listPublishHistory: (modId: string) =>
-    invoke<DescriptionHistoryEntry[]>('list_publish_history', { modId }),
+  listPublishHistory: (modId: string) => invoke<DescriptionHistoryEntry[]>('list_publish_history', { modId }),
   listReusableBlocks: () => invoke<ReusableBlock[]>('list_reusable_blocks'),
   saveReusableBlock: (id: number | null, slug: string, title: string, content: string) =>
     invoke<ReusableBlock>('save_reusable_block', { id, slug, title, content }),
   deleteReusableBlock: (id: number) => invoke<void>('delete_reusable_block', { id }),
-  readMarkdownFile: (filePath: string) =>
-    invoke<string>('read_markdown_file', { filePath }),
+  readMarkdownFile: (filePath: string) => invoke<string>('read_markdown_file', { filePath }),
   saveTextFile: (filePath: string, content: string) =>
     invoke<string>('save_text_file', { filePath, content }),
 
   // Publish
-  listModFiles: (modId: string) =>
-    invoke<ModFileWithAggregates[]>('list_mod_files', { modId }),
-  probeArchive: (filePath: string) =>
-    invoke<ArchiveProbeResult>('probe_archive', { filePath }),
-  publishRelease: (request: ReleaseRequest) =>
-    invoke<ReleaseResult>('publish_release', { request }),
-  listUploadHistory: (limit = 50) =>
-    invoke<UploadHistoryEntry[]>('list_upload_history', { limit }),
+  listModFiles: (modId: string) => invoke<ModFileWithAggregates[]>('list_mod_files', { modId }),
+  probeArchive: (filePath: string) => invoke<ArchiveProbeResult>('probe_archive', { filePath }),
+  publishRelease: (request: ReleaseRequest) => invoke<ReleaseResult>('publish_release', { request }),
+  listUploadHistory: (limit = 50) => invoke<UploadHistoryEntry[]>('list_upload_history', { limit }),
 
   // Posts
-  openPostsPanel: (
-    modId: string,
-    gameDomain: string,
-    gameScopedId: string,
-    modName: string,
-  ) =>
+  openPostsPanel: (modId: string, gameDomain: string, gameScopedId: string, modName: string) =>
     invoke<DashboardMod[]>('open_posts_panel', {
       modId,
       gameDomain,
       gameScopedId,
       modName,
     }),
-  markCommentsSeen: (modId: string) =>
-    invoke<DashboardMod[]>('mark_comments_seen', { modId }),
+  markCommentsSeen: (modId: string) => invoke<DashboardMod[]>('mark_comments_seen', { modId }),
 
   // Settings & Audit
   getSettings: () => invoke<AppSettings>('get_settings'),
-  updateSettings: (settings: AppSettings) =>
-    invoke<AppSettings>('update_settings', { settings }),
+  updateSettings: (settings: AppSettings) => invoke<AppSettings>('update_settings', { settings }),
   getRateLimits: () => invoke<RateLimitStatus>('get_rate_limits'),
-  getWriteAuditLog: (limit = 100) =>
-    invoke<WriteAuditEntry[]>('get_write_audit_log', { limit }),
+  getWriteAuditLog: (limit = 100) => invoke<WriteAuditEntry[]>('get_write_audit_log', { limit }),
   checkForUpdates: () => invoke<UpdateCheckResult>('check_for_updates'),
 
   // AI & MCP
   aiDetectClis: () => invoke<DetectedCli[]>('ai_detect_clis'),
-  aiChatSend: (messages: ChatTurn[]) =>
-    invoke<AiChatResponse>('ai_chat_send', { messages }),
+  aiChatSend: (messages: ChatTurn[], draftOnly = false) =>
+    invoke<AiChatResponse>('ai_chat_send', { messages, draftOnly }),
   aiSaveApiKey: (apiKey: string) => invoke<void>('ai_save_api_key', { apiKey }),
   aiClearApiKey: () => invoke<void>('ai_clear_api_key'),
   aiHasApiKey: () => invoke<boolean>('ai_has_api_key'),
   mcpGetStatus: () => invoke<McpStatus>('mcp_get_status'),
-  mcpSetEnabled: (enabled: boolean, port: number) =>
-    invoke<McpStatus>('mcp_set_enabled', { enabled, port }),
+  mcpSetEnabled: (enabled: boolean, port: number) => invoke<McpStatus>('mcp_set_enabled', { enabled, port }),
   mcpGetToken: () => invoke<string>('mcp_get_token'),
   mcpRegenerateToken: () => invoke<string>('mcp_regenerate_token'),
   listPendingAiActions: (status: string | null = null) =>
     invoke<PendingAiAction[]>('list_pending_ai_actions', { status }),
-  approvePendingAiAction: (id: number) =>
-    invoke<PendingAiAction>('approve_pending_ai_action', { id }),
-  rejectPendingAiAction: (id: number) =>
-    invoke<PendingAiAction>('reject_pending_ai_action', { id }),
+  approvePendingAiAction: (id: number) => invoke<PendingAiAction>('approve_pending_ai_action', { id }),
+  rejectPendingAiAction: (id: number) => invoke<PendingAiAction>('reject_pending_ai_action', { id }),
+
+  records: <T>(kind: string) => invoke<Record<string, T>>('author_records', { kind }),
+  saveRecord: (kind: string, item: string, payload: unknown) =>
+    invoke<void>('save_author_record', { kind, item, payload }),
+  workspaceBackup: (path: string, restore: boolean) => invoke<void>('workspace_backup', { path, restore }),
+  activity: () => invoke<Activity[]>('activity_feed'),
+  updateActivity: (ids: number[], action: string, until = 0) =>
+    invoke<void>('update_activity', { ids, action, until }),
+  reportDates: () => invoke<[string, string][]>('report_dates'),
+  inspectArchive: (path: string) => invoke<ArchiveItem[]>('inspect_archive', { path }),
+  gitLog: (directory: string, limit = 20) => invoke<string[]>('git_log', { directory, limit }),
+  checkLink: (link: string) => invoke<string>('check_page_link', { link }),
+  fileVersions: (fileId: string) => invoke<FileVersion[]>('list_mod_file_versions', { fileId }),
+  changelogs: (modId: string) => invoke<Changelog[]>('list_mod_changelogs', { modId }),
+  cancelUpload: () => invoke<void>('cancel_upload'),
+  publishChangelog: (modId: string, version: string, content: string, uploadIds: string[]) =>
+    invoke<void>('publish_changelog', { modId, version, content, uploadIds }),
+  onActivity: (cb: () => void) => listen('activity-changed', cb),
 
   // Events
   onModsSynced: (cb: (payload: SyncEventPayload) => void): Promise<UnlistenFn> =>

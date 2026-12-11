@@ -78,9 +78,21 @@ pub async fn publish_release(
     request: ReleaseRequest,
     state: State<'_, AppState>,
 ) -> Result<ReleaseResult, String> {
-    execute_release_publish(&app, &state.nexus, &state.db, request)
-        .await
-        .map_err(String::from)
+    let owner = super::workspace::author(&state).await?;
+    let _lock = state
+        .upload_lock
+        .try_lock()
+        .map_err(|_| "Another release is already uploading.")?;
+    execute_release_publish(
+        Some(&app),
+        &state.nexus,
+        &state.db,
+        request,
+        owner,
+        state.upload_cancel.subscribe(),
+    )
+    .await
+    .map_err(String::from)
 }
 
 #[tauri::command]
@@ -89,4 +101,28 @@ pub async fn list_upload_history(
     state: State<'_, AppState>,
 ) -> Result<Vec<UploadHistoryEntry>, String> {
     list_uploads(&state.db, limit.unwrap_or(50)).map_err(String::from)
+}
+#[tauri::command]
+pub fn cancel_upload(state: State<'_, AppState>) {
+    let _ = state.upload_cancel.send(());
+}
+
+#[tauri::command]
+pub async fn publish_changelog(
+    mod_id: String,
+    version: String,
+    content: String,
+    upload_ids: Vec<String>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    crate::services::release::finish_changelog(
+        &state.nexus,
+        &state.db,
+        mod_id,
+        version,
+        content,
+        upload_ids,
+    )
+    .await
+    .map_err(String::from)
 }

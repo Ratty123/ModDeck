@@ -9,6 +9,11 @@ describe('computeLineDiff', () => {
     expect(diff.filter((d) => d.kind === 'added').map((d) => d.text)).toEqual(['new', 'line4']);
   });
 
+  it('shows new text without a phantom removed line', () => {
+    expect(computeLineDiff('', 'New release')).toEqual([{ kind: 'added', text: 'New release' }]);
+    expect(computeLineDiff('Old summary', '')).toEqual([{ kind: 'removed', text: 'Old summary' }]);
+  });
+
   it('reports no changes for identical text', () => {
     const diff = computeLineDiff('same\ntext', 'same\ntext');
     expect(hasDiffChanges(diff)).toBe(false);

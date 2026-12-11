@@ -639,3 +639,143 @@ async fn non_main_category_cannot_be_primary_download() {
         .expect_err("must validate primary file category");
     assert!(matches!(err, AppError::ValidationFailed(_)));
 }
+#[tokio::test]
+async fn bug_pages_walk_all_pages_and_deduplicate() {
+    use wiremock::matchers::query_param;
+    let server = MockServer::start().await;
+    for (page, ids) in [("1", vec!["a", "b"]), ("2", vec!["b", "c"])] {
+        let rows: Vec<_> = ids
+            .into_iter()
+            .map(|id| serde_json::json!({"id":id}))
+            .collect();
+        Mock::given(method("GET"))
+            .and(path("/v3/mod-bugs"))
+            .and(query_param("page", page))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(
+                    serde_json::json!({"data":{"bugs":rows},"meta":{"total_count":3}}),
+                ),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let bugs = client_for(&server)
+        .bug_pages(Default::default(), None)
+        .await
+        .unwrap();
+    assert_eq!(
+        bugs.iter().map(|b| b.id.as_str()).collect::<Vec<_>>(),
+        ["a", "b", "c"]
+    );
+}
+
+#[tokio::test]
+async fn completed_file_survives_changelog_failure_and_retries_without_reupload() {
+    use moddeck_lib::{
+        db::Database,
+        services::release::{execute_release_publish, finish_changelog, ReleaseRequest},
+    };
+    use serde_json::json;
+    let server = MockServer::start().await;
+    let client = client_for(&server);
+    let db = Database::open_in_memory().unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let p = folder.path().join("mod.zip");
+    std::fs::write(&p, b"sample archive").unwrap();
+    let digest = compute_file_digest(&p).await.unwrap();
+    let (_sender, cancel) = tokio::sync::watch::channel(());
+    let req = ReleaseRequest {
+        mod_id: "mod".into(),
+        mod_name: "My Mod".into(),
+        name: "File".into(),
+        version: "1".into(),
+        file_path: p.to_string_lossy().to_string(),
+        existing_file_id: None,
+        file_category: "main".into(),
+        description: None,
+        allow_mod_manager_download: true,
+        primary_mod_manager_download: true,
+        show_requirements_pop_up: false,
+        archive_existing_file: false,
+        update_mod_version: true,
+        step_id: "file-step".into(),
+        expected_md5: digest.md5_hex,
+        changelog_pending: true,
+    };
+    for (verb, url, response) in [
+        (
+            "POST",
+            "/v3/uploads",
+            json!({"id":"session","presigned_url":format!("{}/storage",server.uri())}),
+        ),
+        ("PUT", "/storage", json!({})),
+        (
+            "POST",
+            "/v3/uploads/session/finalise",
+            json!({"id":"session"}),
+        ),
+        (
+            "GET",
+            "/v3/uploads/session",
+            json!({"state":"available","id":"session"}),
+        ),
+        ("POST", "/v3/mod-files", json!({"id":"file","name":"File"})),
+    ] {
+        Mock::given(method(verb))
+            .and(path(url))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data":response})))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let result = execute_release_publish(None, &client, &db, req.clone(), 1, cancel.clone())
+        .await
+        .unwrap();
+    assert_eq!(result.created_id, "file");
+    let log_path = "/v3/mods/mod/changelogs";
+    Mock::given(method("GET"))
+        .and(path(log_path))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data":[]})))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(log_path))
+        .respond_with(ResponseTemplate::new(500))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let finish = || {
+        finish_changelog(
+            &client,
+            &db,
+            "mod".into(),
+            "1".into(),
+            "Fixed".into(),
+            vec!["session".into()],
+        )
+    };
+    assert!(finish().await.is_err());
+    assert_eq!(
+        db.list_upload_history(2).unwrap()[0].status,
+        "changelog pending"
+    );
+    let again = execute_release_publish(None, &client, &db, req, 1, cancel)
+        .await
+        .unwrap();
+    assert_eq!(again.created_id, "file");
+    Mock::given(method("GET"))
+        .and(path(log_path))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"data":[{"version":"1","entries":["Fixed"]}]})),
+        )
+        .mount(&server)
+        .await;
+    finish().await.unwrap();
+    let history = db.list_upload_history(5).unwrap();
+    assert_eq!(history.len(), 1);
+    assert!(history[0].changelog_posted);
+    assert_eq!(history[0].status, "published");
+}

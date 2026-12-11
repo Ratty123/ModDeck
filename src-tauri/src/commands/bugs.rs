@@ -12,6 +12,7 @@ pub struct BugInboxItem {
     #[serde(flatten)]
     pub bug: ModBug,
     pub is_unread: bool,
+    pub reply_text: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -24,17 +25,19 @@ pub struct BugInboxResponse {
 pub async fn list_bugs(
     query: BugListQuery,
     unread_only: Option<bool>,
+    search_replies: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<BugInboxResponse, String> {
-    let res = state
-        .nexus
-        .list_mod_bugs(&query)
-        .await
-        .map_err(String::from)?;
+    let owner = super::workspace::author(&state).await?;
+    let complete = query.mod_id.is_none()
+        && query.status.is_none()
+        && query.priority.is_none()
+        && query.state.is_none();
+    let all = state.nexus.bug_pages(query, None).await?;
+    state.db.index_bugs(owner, &all, complete)?;
     let read_states = state.db.get_bug_read_states().map_err(String::from)?;
 
-    let mut items: Vec<BugInboxItem> = res
-        .bugs
+    let mut items: Vec<BugInboxItem> = all
         .into_iter()
         .map(|bug| {
             let is_unread = match read_states.get(&bug.id) {
@@ -44,7 +47,11 @@ pub async fn list_bugs(
                         || bug.reply_count > seen.seen_reply_count
                 }
             };
-            BugInboxItem { bug, is_unread }
+            BugInboxItem {
+                bug,
+                is_unread,
+                reply_text: None,
+            }
         })
         .collect();
 
@@ -52,9 +59,43 @@ pub async fn list_bugs(
         items.retain(|b| b.is_unread);
     }
 
+    if search_replies.unwrap_or(false) {
+        for item in &mut items {
+            if item.bug.reply_count == 0 {
+                continue;
+            }
+            let replies = if let Some(cached) = state.db.cached_replies(owner, &item.bug)? {
+                cached
+            } else {
+                let status = state.nexus.rate_limit_status().await;
+                if status.hourly_remaining.is_some_and(|n| n < 10)
+                    || status.daily_remaining.is_some_and(|n| n < 10)
+                {
+                    return Err("Reply indexing paused near the API limit. Cached threads are retained. Try again after reset.".into());
+                }
+                let detail = state.nexus.get_mod_bug(&item.bug.id).await?;
+                state
+                    .db
+                    .cache_replies(owner, &detail.bug, &detail.replies)?;
+                detail.replies
+            };
+            item.reply_text = Some(
+                replies
+                    .into_iter()
+                    .map(|r| format!("{} {}", r.author.name, r.content))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            );
+        }
+    }
+    let count = items.len();
     Ok(BugInboxResponse {
         bugs: items,
-        meta: res.meta,
+        meta: PaginationMeta {
+            page: 1,
+            page_size: count as u32,
+            total_count: count as u64,
+        },
     })
 }
 
@@ -68,6 +109,16 @@ pub async fn get_bug_detail(
         .get_mod_bug(&bug_id)
         .await
         .map_err(String::from)?;
+    let owner = super::workspace::author(&state).await?;
+    state
+        .db
+        .index_bugs(owner, std::slice::from_ref(&detail.bug), false)?;
+    state
+        .db
+        .cache_replies(owner, &detail.bug, &detail.replies)?;
+    state
+        .db
+        .seen_activity(owner, &detail.bug.mod_info.id, Some(&detail.bug.id))?;
     let _ = state.db.mark_bug_read(
         &detail.bug.id,
         &detail.bug.last_activity_at,
