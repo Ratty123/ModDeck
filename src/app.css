@@ -28,11 +28,6 @@
   --scrollbar-track: #0b0c0f;
   --scrollbar-thumb: #2b303a;
   --scrollbar-hover: #3c4352;
-  --brand-tile: #16181d;
-  --brand-border: #2d313b;
-  --brand-bar-1: #eef0f4;
-  --brand-bar-2: #b8bfcc;
-  --brand-bar-3: #68707f;
 }
 
 :root[data-theme="moddeck-light"] {
@@ -64,11 +59,6 @@
   --scrollbar-track: #e6e2da;
   --scrollbar-thumb: #c0b9ac;
   --scrollbar-hover: #9f9687;
-  --brand-tile: #191c22;
-  --brand-border: #2f3440;
-  --brand-bar-1: #eef0f4;
-  --brand-bar-2: #b8bfcc;
-  --brand-bar-3: #68707f;
 }
 
 :root[data-theme="graphite"] {
@@ -100,11 +90,6 @@
   --scrollbar-track: #0d0e11;
   --scrollbar-thumb: #2b303a;
   --scrollbar-hover: #3d4452;
-  --brand-tile: #16181d;
-  --brand-border: #2d313b;
-  --brand-bar-1: #e2e6ee;
-  --brand-bar-2: #9ba5b8;
-  --brand-bar-3: #5d6678;
 }
 
 :root[data-theme="nexus"] {
@@ -136,11 +121,6 @@
   --scrollbar-track: #101216;
   --scrollbar-thumb: #2f343e;
   --scrollbar-hover: #424956;
-  --brand-tile: #16181d;
-  --brand-border: #2f343e;
-  --brand-bar-1: #eef0f4;
-  --brand-bar-2: #b8bfcc;
-  --brand-bar-3: #68707f;
 }
 
 :root[data-theme="obsidian"] {
@@ -172,11 +152,6 @@
   --scrollbar-track: #08090b;
   --scrollbar-thumb: #262b34;
   --scrollbar-hover: #373f4d;
-  --brand-tile: #12151a;
-  --brand-border: #2a303c;
-  --brand-bar-1: #eef2f7;
-  --brand-bar-2: #9ea8ba;
-  --brand-bar-3: #5e6878;
 }
 
 :root[data-theme="nordic"] {
@@ -208,11 +183,6 @@
   --scrollbar-track: #151a21;
   --scrollbar-thumb: #344052;
   --scrollbar-hover: #46566d;
-  --brand-tile: #1a2028;
-  --brand-border: #344052;
-  --brand-bar-1: #e3e9f0;
-  --brand-bar-2: #9eb0c4;
-  --brand-bar-3: #64768c;
 }
 
 :root[data-theme="daylight"] {
@@ -244,11 +214,6 @@
   --scrollbar-track: #e4e7ed;
   --scrollbar-thumb: #bec5d2;
   --scrollbar-hover: #9ca5b6;
-  --brand-tile: #16181d;
-  --brand-border: #2d313b;
-  --brand-bar-1: #eef0f4;
-  --brand-bar-2: #b8bfcc;
-  --brand-bar-3: #68707f;
 }
 
 :root[data-theme="paper"] {
@@ -280,11 +245,6 @@
   --scrollbar-track: #e6e1d7;
   --scrollbar-thumb: #c3bbb0;
   --scrollbar-hover: #a69d90;
-  --brand-tile: #1c1917;
-  --brand-border: #3a342f;
-  --brand-bar-1: #f5f2ec;
-  --brand-bar-2: #bfb7ac;
-  --brand-bar-3: #7c746b;
 }
 
 :root,

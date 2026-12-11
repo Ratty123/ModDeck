@@ -1,7 +1,7 @@
 {
   "name": "moddeck",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Standalone desktop command center for Nexus Mods authors",
   "license": "MIT",
   "repository": {
@@ -12,6 +12,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "icons": "node scripts/generate-icons.mjs",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",

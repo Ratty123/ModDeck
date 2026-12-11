@@ -1,6 +1,7 @@
 <script lang="ts">
   import { appStore, THEMES, type NavRoute } from '../stores/app.svelte';
   import type { ThemeId } from '../types/ipc';
+  import BrandLogo from './BrandLogo.svelte';
   import NavIcon, { type NavIconName } from './NavIcon.svelte';
   import RateLimitBadge from './RateLimitBadge.svelte';
 
@@ -37,22 +38,18 @@
   ];
 
   let authorName = $derived(appStore.auth.user?.name ?? 'Author');
-  let authorInitial = $derived(authorName.trim().charAt(0).toUpperCase() || 'A');
-  let authorMeta = $derived.by(() => {
-    const modCount = `${appStore.activeMods.length} mods`;
-    if (appStore.auth.user?.is_premium) return `Premium · ${modCount}`;
-    return modCount;
-  });
+  let logoSize = $derived(Math.round(Math.max(32, (appStore.settings.font_size ?? 14) * 2.2)));
 </script>
 
 <aside class="sidebar">
-  <div class="account-head">
-    <div class="avatar" aria-hidden="true">{authorInitial}</div>
+  <header class="account-head">
+    <BrandLogo size={logoSize} />
     <div class="account-meta">
-      <div class="account-name" title={authorName}>{authorName}</div>
-      <div class="account-sub tnum">{authorMeta}</div>
+      <span class="account-name" title={authorName}>{authorName}</span>
+      {#if appStore.auth.user?.is_premium}<span class="premium">Premium</span>{/if}
+      <span>{appStore.activeMods.length} {appStore.activeMods.length === 1 ? 'mod' : 'mods'}</span>
     </div>
-  </div>
+  </header>
 
   <nav class="nav-sections" aria-label="Primary navigation">
     {#each navGroups as group}
@@ -128,44 +125,32 @@
     gap: 18px;
   }
   .account-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 2px 6px 14px;
+    display: grid;
+    gap: 9px;
+    min-width: 0;
+    padding: 1px 5px 13px;
     border-bottom: 1px solid var(--border);
   }
-  .avatar {
-    width: 32px;
-    height: 32px;
-    border-radius: var(--r-sm);
-    background: var(--bg-card);
-    border: 1px solid var(--border-strong);
-    color: var(--text);
-    font-size: var(--font-size-h2);
-    font-weight: 600;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
   .account-meta {
+    display: flex;
+    align-items: baseline;
+    gap: .55em;
     min-width: 0;
-    flex: 1;
+    white-space: nowrap;
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
   }
   .account-name {
-    font-size: var(--font-size);
     font-weight: 600;
     color: var(--text);
-    line-height: 1.2;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
   }
-  .account-sub {
-    font-size: var(--font-size-xs);
-    color: var(--text-muted);
-    line-height: 1.2;
-    margin-top: 1px;
+  .premium {
+    color: var(--accent);
+  }
+  .account-meta span:last-child {
+    margin-left: auto;
   }
   .nav-sections {
     display: flex;

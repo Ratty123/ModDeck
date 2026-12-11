@@ -1,8 +1,4 @@
-<p align="left">
-  <img src="public/favicon.svg" width="52" height="52" alt="ModDeck icon" />
-</p>
-
-# ModDeck
+<h1><img src="public/favicon.svg" width="46" height="46" align="absmiddle" alt="" /> ModDeck</h1>
 
 [![CI](https://github.com/Ratty123/ModDeck/actions/workflows/ci.yml/badge.svg)](https://github.com/Ratty123/ModDeck/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Ratty123/ModDeck)](https://github.com/Ratty123/ModDeck/releases/latest)
@@ -78,7 +74,7 @@ See [docs/PRIVACY.md](docs/PRIVACY.md) and [docs/ARCHITECTURE.md](docs/ARCHITECT
 │   ├── src/posts/          # Default-browser Posts launcher (no scraping)
 │   └── src/services/       # Background poller & release upload orchestrator
 ├── docs/                   # Architecture & Privacy documentation
-└── scripts/                # High-DPI brand icon generator (PIL -> PNG/ICO/ICNS/SVG)
+└── scripts/                # Run pnpm icons to rebuild desktop icons from public/favicon.svg
 ```
 
 ---

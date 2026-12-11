@@ -101,8 +101,8 @@
 
 {#if !appStore.authChecked}
   <main class="boot-screen">
-    <BrandLogo size={28} />
-    <p>Checking saved Nexus Mods session...</p>
+    <BrandLogo size={48} />
+    <p>Checking your Nexus Mods session...</p>
   </main>
 {:else if !appStore.auth.signed_in}
   <SignInView />

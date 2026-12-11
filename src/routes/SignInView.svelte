@@ -42,47 +42,35 @@
 </script>
 
 <main class="signin-wrap">
-  <section class="signin-card panel">
-    <div class="brand-row">
-      <BrandLogo size={28} />
-      <div class="brand-copy">
-        <h1>ModDeck</h1>
-        <p class="subtitle">Sign in with your Nexus Mods API key</p>
-      </div>
-    </div>
+  <section class="signin-card" aria-labelledby="signin-heading">
+    <BrandLogo size={52} />
+    <div class="signin-body">
+      <h1 id="signin-heading">Connect to Nexus Mods</h1>
+      <p>Enter your personal API key to open your dashboard.</p>
 
-    <ErrorBanner error={localError} onDismiss={() => (localError = null)} />
+      <ErrorBanner error={localError} onDismiss={() => (localError = null)} />
 
-    <form onsubmit={handleSignIn} class="signin-form">
-      <label for="nexus-key">Personal Nexus Mods API Key</label>
-      <input
-        id="nexus-key"
-        type="password"
-        class="input mono"
-        bind:value={apiKeyInput}
-        placeholder="Paste your API key here"
-        autocomplete="off"
-        spellcheck={false}
-      />
-
-      <div class="actions">
+      <form onsubmit={handleSignIn} class="signin-form">
+        <div class="field-head">
+          <label for="nexus-key">Personal API key</label>
+          <button type="button" class="key-link" onclick={openApiKeysPage}>
+            Get a key on Nexus
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+              stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 3H3v10h10v-3M9 2h5v5M7 9l7-7"/>
+            </svg>
+          </button>
+        </div>
+        <input id="nexus-key" type="password" class="input mono" bind:value={apiKeyInput}
+          placeholder="Paste your key" autocomplete="off" spellcheck={false} aria-describedby="storage-note" />
         <button type="submit" class="btn btn-primary" disabled={busy}>
-          {busy ? 'Validating...' : 'Validate & Sign In'}
+          {busy ? 'Connecting...' : 'Sign in'}
         </button>
-        <button type="button" class="btn" onclick={openApiKeysPage}>
-          Open Nexus API Keys
-        </button>
-      </div>
-    </form>
+      </form>
 
-    <div class="privacy-note">
-      <strong>Key &amp; privacy boundary</strong>
-      <ul>
-        <li>API key is stored in the OS keychain (Windows Credential Manager).</li>
-        <li>Keys are never written to config files, logs, or SQLite.</li>
-        <li>Only Rust contacts Nexus Mods (<code>api.nexusmods.com</code>).</li>
-        <li>Validation email is discarded and never stored.</li>
-      </ul>
+      <p id="storage-note">
+        ModDeck saves your key in your system’s credential manager and discards the email address Nexus returns.
+      </p>
     </div>
   </section>
 </main>
@@ -90,71 +78,74 @@
 <style>
   .signin-wrap {
     min-height: 100vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
+    display: grid;
+    place-items: center;
+    padding: clamp(16px, 5vh, 60px) 20px;
   }
   .signin-card {
-    width: min(35rem, 100%);
-    padding: 16px;
-    background: var(--bg-elevated);
+    display: grid;
+    justify-items: start;
+    gap: clamp(16px, 3.5vh, 36px);
+    width: min(100%, 32rem);
   }
-  .brand-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding-bottom: 10px;
-    border-bottom: 1px solid var(--border);
-    margin-bottom: 12px;
-  }
-  .brand-copy {
-    flex: 1;
-    min-width: 0;
+  .signin-body {
+    width: 100%;
+    border-top: 1px solid var(--border-strong);
+    padding-top: clamp(14px, 3vh, 30px);
   }
   h1 {
-    margin: 0;
-    font-size: var(--font-size-h2);
+    margin: 0 0 6px;
+    font-size: var(--font-size-h1);
+    line-height: 1.24;
+    letter-spacing: -.025em;
     font-weight: 600;
-    color: var(--text);
-    line-height: 1.2;
   }
-  .subtitle {
-    margin: 1px 0 0;
-    font-size: var(--font-size-xs);
+  p {
+    margin: 0;
     color: var(--text-muted);
   }
   .signin-form {
+    display: grid;
+    gap: 9px;
+    margin: clamp(14px, 3.5vh, 28px) 0 17px;
+  }
+  .field-head {
     display: flex;
-    flex-direction: column;
+    justify-content: space-between;
+    align-items: baseline;
     gap: 8px;
+    flex-wrap: wrap;
   }
   label {
     font-weight: 600;
+  }
+  .key-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--accent);
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
     font-size: var(--font-size-sm);
   }
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-top: 2px;
+  .key-link:hover {
+    text-decoration: underline;
   }
-  .privacy-note {
-    margin-top: 14px;
-    padding: 8px 10px;
-    border-radius: var(--r-md);
-    background: var(--bg-input);
-    border: 1px solid var(--border);
-    font-size: var(--font-size-xs);
-    color: var(--text-muted);
+  .input, .btn {
+    height: calc(var(--ctrl-h) + 10px);
+    font-size: var(--font-size);
   }
-  .privacy-note strong {
-    color: var(--text);
+  .input {
+    width: 100%;
+    padding-inline: 12px;
   }
-  .privacy-note ul {
-    margin: 4px 0 0;
-    padding-left: 16px;
+  .btn {
+    margin-top: 4px;
+  }
+  #storage-note {
+    font-size: var(--font-size-sm);
+    line-height: 1.5;
   }
 </style>
