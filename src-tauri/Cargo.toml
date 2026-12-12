@@ -1,6 +1,6 @@
 [package]
 name = "moddeck"
-version = "0.2.1"
+version = "0.2.2"
 description = "Standalone desktop command center for Nexus Mods authors"
 authors = ["ModDeck Contributors"]
 repository = "https://github.com/Ratty123/ModDeck"

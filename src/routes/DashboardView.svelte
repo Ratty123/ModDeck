@@ -171,6 +171,33 @@
     saveColumnVisibility(next);
   }
 
+  function fitColumnsMenu(menu: HTMLDivElement) {
+    const anchor = menu.parentElement!;
+    const position = () => {
+      const { top, bottom } = anchor.getBoundingClientRect();
+      if (bottom <= 0 || top >= window.innerHeight) {
+        columnsMenuOpen = false;
+        return;
+      }
+      const below = window.innerHeight - bottom;
+      menu.classList.toggle('opens-up', top > below);
+      // Leave space for the trigger gap and a small margin at the window edge.
+      menu.style.maxHeight = `${Math.max(top, below) - 12}px`;
+    };
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(page);
+    window.addEventListener('resize', position);
+    document.addEventListener('scroll', position, true);
+    return {
+      destroy() {
+        observer.disconnect();
+        window.removeEventListener('resize', position);
+        document.removeEventListener('scroll', position, true);
+      },
+    };
+  }
+
   onMount(() => {
     const observer = new ResizeObserver(([entry]) => {
       widthInRem = entry.contentRect.width / parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -418,13 +445,13 @@
           class="btn btn-xs cols-trigger"
           class:cols-active={columnsMenuOpen || isColumnsCustomized}
           aria-expanded={columnsMenuOpen}
-          aria-haspopup="true"
+          aria-haspopup="dialog"
           onclick={() => (columnsMenuOpen = !columnsMenuOpen)}
         >
           Columns <span class="mono">{visibleCount}/{DASHBOARD_COLUMNS.length}</span>
         </button>
         {#if columnsMenuOpen}
-          <div class="cols-popover panel" role="dialog" aria-label="Visible dashboard columns">
+          <div class="cols-popover panel" use:fitColumnsMenu role="dialog" aria-label="Visible dashboard columns">
             <div class="cols-list">
               {#each DASHBOARD_COLUMNS as col}
                 <label class="col-opt">
@@ -742,13 +769,13 @@
     color: var(--text);
   }
   .cols-popover {
-    max-height: min(365px, 54vh);
-    overflow: auto;
     position: absolute;
     right: 0;
     top: calc(100% + 4px);
     z-index: 30;
     width: max(185px, 12rem);
+    /* The shared panel rule would cap this to the width of the trigger. */
+    max-width: 100cqi;
     padding: 8px;
     background: var(--bg-elevated);
     border-color: var(--border-strong);
@@ -757,10 +784,23 @@
     flex-direction: column;
     gap: 8px;
   }
+  .cols-popover:global(.opens-up) {
+    top: auto;
+    bottom: calc(100% + 4px);
+  }
   .cols-list {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     gap: 4px;
+  }
+  @media (max-height: 650px) {
+    .cols-popover {
+      width: max(300px, 20rem);
+    }
+    .cols-list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
   .col-opt {
     display: flex;
@@ -776,6 +816,8 @@
   }
   .cols-foot {
     display: flex;
+    flex-shrink: 0;
+    flex-wrap: wrap;
     justify-content: space-between;
     gap: 6px;
     padding-top: 6px;

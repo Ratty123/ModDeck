@@ -176,6 +176,31 @@ describe('offline desktop workflows', () => {
       appStore.route = 'dashboard';
       appStore.settings.hide_nexus_hidden_mods = false;
     });
+    it('keeps the Columns picker on screen as the dashboard resizes and scrolls', async () => {
+      vi.stubGlobal('innerHeight', 430);
+      render(Dashboard);
+      const trigger = screen.getByRole('button', { name: /^Columns/ });
+      const anchor = vi.spyOn(trigger.parentElement!, 'getBoundingClientRect');
+      anchor.mockReturnValue(new DOMRect(750, 260, 120, 32));
+      await fireEvent.click(trigger);
+      const menu = screen.getByRole('dialog', { name: 'Visible dashboard columns' });
+      expect(menu.classList.contains('opens-up')).toBe(true);
+      expect(parseFloat(menu.style.maxHeight)).toBeLessThan(260);
+      await fireEvent.click(screen.getByText('Show All'));
+      expect(trigger.textContent).toContain('9/9');
+
+      vi.stubGlobal('innerHeight', 840);
+      await fireEvent.resize(window);
+      expect(menu.classList.contains('opens-up')).toBe(false);
+      expect(parseFloat(menu.style.maxHeight)).toBeGreaterThan(500);
+      await fireEvent.click(screen.getByText('Reset'));
+      expect(trigger.textContent).toContain('8/9');
+
+      anchor.mockReturnValue(new DOMRect(750, -50, 120, 32));
+      await fireEvent.scroll(document);
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    });
+
     it('reveals actions for just the selected dashboard row', async () => {
       const open = vi.spyOn(appStore, 'openPublishForMod').mockImplementation(() => {});
       render(Dashboard);

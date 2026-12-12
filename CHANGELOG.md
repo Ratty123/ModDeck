@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.2 (2026-12-12)
+
+- Fixed clipped labels and buttons in the Dashboard’s **Columns** menu. It now opens on the side with more room and uses two columns in short windows.
+- **Show All** and **Reset** stay visible while the list scrolls. The menu adjusts as you resize the window or scroll the dashboard.
+
 ## v0.2.1 (2026-12-12)
 
 First public release of ModDeck. Sign in with a personal Nexus Mods API key to manage your mods across games.
